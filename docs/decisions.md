@@ -207,3 +207,90 @@ A decision that replaces another gets its own entry and an explicit
   `expected_hashrate`, threshold and window for the rig/coin; every action has a
   log line and the `Notification` signal (the desktop notification stays gated
   by `behavior.notifications`).
+
+<a id="adr-0011"></a>
+## ADR 0011 — One-screen navigation (concept A)
+
+- Status: accepted for B7.4, 2026-11-01; replaces the three-page navigation
+  previously specified in [design.md](design.md).
+- **Decision:**
+  1. The main window has one page, the dashboard. The view switcher, the
+     Presets page and the Settings page are removed.
+  2. The header keeps refresh, the `Trommel` title and the application menu;
+     window controls stay the header's own.
+  3. Settings are an `AdwDialog` with the existing preference groups and a
+     search toggle. `Ctrl+,` opens it. **Save and apply** closes it and runs the
+     normal apply flow; X/Esc leaves the draft for the unsaved-changes banner.
+  4. Presets move to a **Switch preset** popover in the Rig row: one row per
+     preset with the active check, then New/Edit/Miner library actions.
+  5. The global **Miner library…** also stays in the application menu, because
+     the Presets page no longer exists and the library must remain reachable on
+     a fresh install.
+- **Why:** three tabs competed with the dashboard on narrow windows and made a
+  secondary surface look like a primary destination. Concept A keeps one focus,
+  one entry to settings and the preset context where the rig is controlled.
+- **Consequences:** no page tabs and no page transitions; screenshots, docs and
+  the UI smoke follow the single screen. Settings-related dialogs are parented
+  to the Settings dialog and their feedback uses the dialog's toast overlay.
+  The `02-presets.html` and `03-settings.html` studio boards are historical; the
+  concept boards remain the rationale for the rejected alternatives.
+
+<a id="adr-0012"></a>
+## ADR 0012 — Remove the pool balance and account API
+
+- Status: accepted for the unreleased B7 work, 2026-11-02.
+- **Decision:**
+  1. The dashboard's **Pool balance** row, its paid/immature subtitle and its
+     worker/min-payout tooltip are removed. **Pool and shares** keeps the shares
+     row and one configuration row (pool name, endpoint, fee).
+  2. The pool account-API layer is removed as well: no periodic query, no cache
+     or backoff, no generic JSON parser, no `Pool API URL` preset field, no
+     `pool`/`pool_error` fields in `Status`, and no `pool_hps` in the benchmark
+     report. The catalogue keeps only the name/fee/notes hint.
+- **Why:** the account API existed only to feed the balance row. It added a
+  network dependency, a cache and retry policy, a preset setting, status-contract
+  fields and warnings for data that was often unavailable (`—`). The product can
+  describe the configured pool honestly without it.
+- **Consequences:** `Status.pool_view` is configuration only (`name`, `url`,
+  `fee_pct`). `CONTRACT_VERSION` and `SCHEMA_VERSION` do not change because v5
+  and v4 are both unreleased on `main`. A config written by an older build still
+  loads; the stale `pool_api_url` key is dropped on the next save. Re-adding pool
+  data is deferred in [roadmap.md](roadmap.md#next-not-scheduled) and requires a
+  stable documented API and a contract change.
+
+<a id="adr-0013"></a>
+## ADR 0013 — Application updates are explicit and unprivileged
+
+- Status: accepted for B8, 2026-11-08; extends [ADR 0003](#adr-0003).
+- **Decision:**
+  1. The GUI and CLI check GitHub Releases only when the user asks. The daemon
+     never makes an update request, and there is no timer or startup check.
+  2. The published `SHA256SUMS` is the release manifest. The version comes from
+     the versioned `trommel_<X.Y.Z>_amd64.deb` entry and its digest is
+     mandatory. The client does not use the GitHub API, a token or the
+     `trommel_amd64.deb` alias.
+  3. On request, the client downloads the versioned package into
+     `~/.cache/trommel/updates/`, verifies SHA-256 and the `.deb` archive
+     header, and never executes or installs it. The GUI shows the verified path
+     and copies `sudo apt install '<path>'`; the user installs it with the
+     package manager.
+  4. No config field, schema version, D-Bus method, status field or daemon
+     behavior changes. No new polkit action or root helper is added.
+- **Why:** GitHub Releases is the only distribution channel (ADR 0003) and
+  users had no in-app way to learn about a release. An updater that installs
+  packages would need root and would turn a TLS/GitHub compromise into root
+  code execution without a package-manager decision. The narrow GPU helper
+  must stay narrow.
+- **Consequences:** one HTTPS request happens only on an explicit action;
+  GitHub sees the user's IP and the `Trommel/<version>` User-Agent. The digest
+  detects corruption and a swapped asset but does not authenticate the
+  publisher: trust is TLS plus the GitHub account, not a signature. Signed
+  release metadata or an apt repository is the follow-up. After a package
+  upgrade the running daemon keeps the old binary until the user stops mining
+  and restarts `trommeld`; the app never restarts it. `.deb` remains the only
+  released format.
+- **Alternatives:** the GitHub API (rate limits and another API surface),
+  `self_update` (replaces one binary and fights the package manager), a polkit
+  install helper (broadens root and hides the package decision), and an apt
+  repository (deferred infrastructure; it would make the check a plain
+  notification).

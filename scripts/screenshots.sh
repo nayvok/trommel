@@ -258,7 +258,7 @@ shot() {
   configure "$language" "$simple"
   if [ -n "$scroll" ]; then export TROMMEL_SCREENSHOT_SCROLL="$scroll"; else unset TROMMEL_SCREENSHOT_SCROLL; fi
   if [ -n "$height" ]; then export TROMMEL_WINDOW_HEIGHT="$height"; else unset TROMMEL_WINDOW_HEIGHT; fi
-  # The dashboard sparklines need a handful of samples; other pages do not.
+  # The dashboard sparklines need a handful of samples; other surfaces do not.
   local delay=6
   [ "$page" = dashboard ] && delay=14
   local attempt
@@ -348,7 +348,6 @@ history_shot() {
 }
 
 shot dark en dashboard "$DOCS/dashboard-en-dark.png" 1 "" 960
-shot dark en presets "$DOCS/presets-en-dark.png"
 shot dark en settings "$DOCS/settings-en-dark.png"
 shot dark en settings "$DOCS/settings-advanced-en-dark.png" 0 bottom
 preset_shot dark en "$DOCS/preset-editor-en-dark.png"

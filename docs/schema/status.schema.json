@@ -30,7 +30,16 @@
     },
     "miner": {"$ref": "#/$defs/minerStats"},
     "total": {"$ref": "#/$defs/totalView"},
-    "pool": {"type": ["object", "null"], "additionalProperties": true},
+    "pool_view": {
+      "type": ["object", "null"],
+      "required": ["name", "url", "fee_pct"],
+      "properties": {
+        "name": {"type": "string"},
+        "url": {"type": "string"},
+        "fee_pct": {"type": "number"}
+      },
+      "additionalProperties": true
+    },
     "coin": {"type": "object", "additionalProperties": true},
     "warnings": {"type": "array", "items": {"type": "string"}},
     "ts": {"type": "integer", "minimum": 0},

@@ -1,7 +1,7 @@
 # Roadmap
 
 Current published release: **0.8.2** (30.10.2026). `main` also contains the
-unreleased B6/B7 work. Shipped behaviour is documented in
+unreleased B6/B7/B8 work. Shipped behaviour is documented in
 [user-guide.md](user-guide.md) and [architecture.md](architecture.md); this page
 only describes direction and block status. The README and guides do not
 describe future work as if it existed.
@@ -21,12 +21,15 @@ commit as the code.
 | **B4** | Miner version manager: install/update/remove with the affected presets shown, rollback | **Done in 0.7.0** |
 | **B5** | Release hardening after B1–B4: CI/test matrix, packaging install/upgrade/remove, release bundle verification, MSRV and documentation truth | **Done in 0.8.0** |
 | **B6** | Preset-scoped GPU settings, named per-card GPU presets, coins/pools by miner capability, config schema v4, first-run without a wizard | **Implemented on `main`; unreleased** |
-| **B7.0** | Dashboard truth and polish: pool balance, hero dedupe, power/temperature sparklines only, grouped preset editor, one GPU-presets entry, apply reasons | **Implemented on `main`; unreleased** |
+| **B7.0** | Dashboard truth and polish: hero dedupe, power/temperature sparklines only, grouped preset editor, one GPU-presets entry, apply reasons (the pool balance row was cut before release) | **Implemented on `main`; unreleased** |
 | **B7.1** | Per-GPU miner telemetry, PCI-bus mapping, honest efficiency units, card hashrate anchor, status contract v5 | **Implemented on `main`; unreleased** |
 | **B7.2** | Hashrate watchdog: notify by default, explicit restart opt-in, bounded restarts | **Implemented on `main`; unreleased** |
 | **B7.3** | Daemon-owned local history, `GetHistory`, 24h average, History dialog and CSV | **Implemented on `main`; unreleased** |
+| **B7.4** | One-screen navigation (concept A): header menu, Settings dialog with search, preset switcher popover, no tabs | **Implemented on `main`; unreleased** |
+| **B8** | Explicit application update check: release `SHA256SUMS`, verified `.deb` download, manual install, no daemon/config change | **Implemented on `main`; unreleased** |
 
-B3 is complete in 0.6.0, B4 in 0.7.0 and B5 in 0.8.0. Multi-miner/multi-job
+B3 is complete in 0.6.0, B4 in 0.7.0 and B5 in 0.8.0. B8 is governed by
+[ADR 0013](decisions.md#adr-0013). Multi-miner/multi-job
 remains a separate product decision under [ADR 0005](decisions.md#adr-0005).
 
 ## Shipped releases
@@ -44,14 +47,20 @@ Ordered by expected value, not commitment:
 1. **Download dialog with progress and cancel.** The core downloader is
    synchronous and has no progress events; this needs a streaming API and a
    cancellable worker.
-2. **Custom pool adapters.** Pools beyond PearlHash currently show configured
-   data only. Add an adapter only for a stable, documented API.
+2. **Pool balance and account API (deferred).** The dashboard balance row and
+   the whole pool account-API layer were removed before the B7 release. Re-add
+   them only with a stable documented API, a clear owner and a status-contract
+   change; a known host still supplies its fee hint.
 3. **Gettext migration** with `po/ru.po` while keeping English source strings;
    see [development.md](development.md#internationalization).
 4. **RPM spec validation** on Fedora/openSUSE; the template exists but is
    untested and not released.
 5. **A signed remote catalogue** with a verification story (signature, key
    rotation, offline fallback).
+6. **Signed release metadata or an apt repository.** The current update check
+   trusts HTTPS and the GitHub account; signed metadata (or a repository with
+   signed Release files) would authenticate the publisher and could allow an
+   opt-in automatic check. Do not add a background check before that decision.
 6. **Tray follow-up.** The basic StatusNotifierItem floor is shipped: status
    header, Start/Stop, Show window and Quit, with a monochrome default. The
    follow-up adds show/hide, start-minimised, a dynamic status icon/tooltip and
@@ -72,6 +81,7 @@ Ordered by expected value, not commitment:
 - Remote farm orchestration, multi-rig dashboards, telemetry.
 - Bundling miner binaries, wallets, seed phrases or a built-in wallet.
 - Applying a profile without explicit user confirmation.
+- Installing an application update without the user's package manager.
 - A second miner process or “tuning without restart” for a running miner.
 - Shipping an RPM/AppImage/Flatpak artifact without a tested integration story.
 - Running `trommeld` itself as root. Independent supervision is systemd plus the
@@ -94,8 +104,11 @@ Architecture decisions are recorded in [decisions.md](decisions.md):
 [failure policy and emergency restore](decisions.md#adr-0006),
 [per-GPU participation](decisions.md#adr-0007),
 [desktop tray in the daemon](decisions.md#adr-0008),
-[preset-scoped GPU settings](decisions.md#adr-0009) and
-[hashrate watchdog](decisions.md#adr-0010).
+[preset-scoped GPU settings](decisions.md#adr-0009),
+[hashrate watchdog](decisions.md#adr-0010),
+[one-screen navigation](decisions.md#adr-0011),
+[removing the pool balance](decisions.md#adr-0012) and
+[explicit application updates](decisions.md#adr-0013).
 
 B1 implements ADR 0005 (single session, one snapshot) and ADR 0006 (daemon
 ownership, bounded restart, GUI crash is a no-op, emergency restore, startup
@@ -105,5 +118,7 @@ only, no silent all-card fallback). B3 implements point 2 of ADR 0005 (the
 Miners page becomes a miner library dialog; presets stay the primary object and
 global installs are never rewritten). B4 implements point 3 (installed versions
 are global and versioned; update, remove and rollback show the affected presets
-and never rewrite them). A superseding decision gets its own entry and an
-explicit “supersedes” note; old entries are not rewritten.
+and never rewrite them). B8 implements ADR 0013: the update check is explicit,
+the `.deb` download is verified and the installation stays a user action. A
+superseding decision gets its own entry and an explicit “supersedes” note; old
+entries are not rewritten.

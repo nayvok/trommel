@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="dsh-design" content="web">
+  <title>Trommel · Библиотека майнеров</title>
+  <script src="assets/early.js"></script>
+  <link rel="stylesheet" href="assets/tokens.css">
+  <link rel="stylesheet" href="assets/adw.css">
+</head>
+<body data-screen="presets" data-active="presets">
+  <div class="studio" data-slot="studio"></div>
+
+  <div class="stage">
+    <div class="window">
+      <header class="headerbar" data-slot="headerbar"></header>
+      <main class="view" data-slot="view"></main>
+      <nav class="switcher-bar" data-slot="bar"></nav>
+      <div class="toasts" data-slot="toasts"></div>
+
+      <div class="dialog-layer">
+        <section class="dialog dialog--library" role="dialog" aria-modal="true" aria-labelledby="dlg-title">
+          <header class="dialog-head">
+            <h1 class="dialog-title" id="dlg-title">Библиотека майнеров</h1>
+            <p class="dialog-sub">Установленные версии общие для всех пресетов</p>
+          </header>
+
+          <div class="dialog-body">
+            <section class="group">
+              <h2 class="group-title">Установленные версии</h2>
+              <p class="group-desc">Каждая версия общая для всех пресетов. В строке версии видно, какие пресеты её закрепили; здесь же установка, обновление, проверка и удаление. Установка сборки не переписывает пресеты.</p>
+              <div class="boxed">
+                <a class="row row--link" href="06-miner-install.html">
+                  <div class="row-main">
+                    <div class="row-title">WildRig Multi</div>
+                    <div class="row-sub">Быстрый NVIDIA-майнер с 0% dev fee на PearlHash.<br>Используется: Pearl backup (0.51.7), Pearl · WildRig (0.51.8)</div>
+                  </div>
+                  <div class="row-suffix">
+                    <span class="success" style="font-size:var(--fs-small);font-weight:600">0.51.7&nbsp;&nbsp;0.51.8</span>
+                    <span class="chev" data-icon="chevronRight"></span>
+                  </div>
+                </a>
+
+                <div class="row" data-version-row="0.51.7">
+                  <span class="row-prefix" data-icon="package"></span>
+                  <div class="row-main">
+                    <div class="row-title">0.51.7</div>
+                    <div class="row-sub">Используется: Pearl backup (0.51.7) · SHA-256 не записан</div>
+                  </div>
+                  <div class="row-suffix">
+                    <span class="dim" style="font-size:var(--fs-small)">своя сборка</span>
+                    <button class="iconbtn" title="Проверить бинарник" aria-label="Проверить бинарник" data-icon="check"
+                      data-action="check-version" data-miner="WildRig Multi" data-version="0.51.7"></button>
+                    <button class="iconbtn" title="Удалить версию" aria-label="Удалить версию" data-icon="trash"
+                      data-action="remove-version" data-miner="WildRig Multi" data-version="0.51.7"
+                      data-users="Pearl backup (0.51.7)" data-version-row="0.51.7"></button>
+                  </div>
+                </div>
+
+                <div class="row" data-version-row="0.51.8">
+                  <span class="row-prefix" data-icon="package"></span>
+                  <div class="row-main">
+                    <div class="row-title">0.51.8</div>
+                    <div class="row-sub">Используется: Pearl · WildRig (0.51.8) · SHA-256 не записан</div>
+                  </div>
+                  <div class="row-suffix">
+                    <span class="dim" style="font-size:var(--fs-small)">своя сборка</span>
+                    <button class="iconbtn" title="Проверить бинарник" aria-label="Проверить бинарник" data-icon="check"
+                      data-action="check-version" data-miner="WildRig Multi" data-version="0.51.8"></button>
+                    <button class="iconbtn" title="Удалить версию" aria-label="Удалить версию" data-icon="trash"
+                      data-action="remove-version" data-miner="WildRig Multi" data-version="0.51.8"
+                      data-users="Pearl · WildRig (0.51.8)" data-version-row="0.51.8"></button>
+                  </div>
+                </div>
+
+                <a class="row row--link" href="06-miner-install.html">
+                  <div class="row-main">
+                    <div class="row-title">OneZeroMiner</div>
+                    <div class="row-sub">NVIDIA-майнер с 1% dev fee на PearlHash.</div>
+                  </div>
+                  <div class="row-suffix">
+                    <span class="warning" style="font-size:var(--fs-small);font-weight:600">не установлен</span>
+                    <span class="chev" data-icon="chevronRight"></span>
+                  </div>
+                </a>
+
+                <a class="row row--link" href="06-miner-install.html">
+                  <div class="row-main">
+                    <div class="row-title">SRBMiner-MULTI</div>
+                    <div class="row-sub">Мультиалгоритменный майнер; ядра NVIDIA PearlHash с 3.7.3.</div>
+                  </div>
+                  <div class="row-suffix">
+                    <span class="warning" style="font-size:var(--fs-small);font-weight:600">не установлен</span>
+                    <span class="chev" data-icon="chevronRight"></span>
+                  </div>
+                </a>
+              </div>
+            </section>
+
+            <section class="group">
+              <h2 class="group-title">Версии в пресетах</h2>
+              <p class="group-desc">Переведите один пресет на другую установленную версию — откат или обновление. Меняется только выбранный пресет, остальные сохраняют закреплённые версии.</p>
+              <div class="boxed">
+                <div class="row">
+                  <div class="row-main">
+                    <div class="row-title">Pearl backup</div>
+                    <div class="row-sub">wildrig · закреплено 0.51.7</div>
+                  </div>
+                  <div class="row-suffix"><button class="combo" data-combo="version" data-options="0.51.7|0.51.8">0.51.7<span data-icon="chevronDown"></span></button></div>
+                </div>
+                <div class="row">
+                  <div class="row-main">
+                    <div class="row-title">Pearl · WildRig</div>
+                    <div class="row-sub">wildrig · закреплено 0.51.8</div>
+                  </div>
+                  <div class="row-suffix"><button class="combo" data-combo="version" data-options="0.51.7|0.51.8">0.51.8<span data-icon="chevronDown"></span></button></div>
+                </div>
+              </div>
+            </section>
+
+            <section class="group">
+              <h2 class="group-title">A/B сравнение</h2>
+              <div class="boxed">
+                <div class="row">
+                  <div class="row-main">
+                    <div class="row-title">Минут на майнер</div>
+                  </div>
+                  <div class="row-suffix">
+                    <div class="spin">
+                      <span class="spin-val">3</span>
+                      <button class="step" data-step="-1" aria-label="Уменьшить">−</button>
+                      <button class="step" data-step="1" aria-label="Увеличить">+</button>
+                    </div>
+                    <button class="btn btn--pill" data-action="benchmark">Сравнить</button>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <footer class="dialog-foot">
+            <div class="spacer"></div>
+            <a class="btn" href="02-presets.html">Закрыть</a>
+          </footer>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script src="assets/mock.js"></script>
+  <script>Mock.boot({ screen: 'presets', active: 'presets' });</script>
+</body>
+</html>

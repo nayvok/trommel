@@ -386,7 +386,6 @@ impl Supervisor {
                 "oc tuning applied with restore_stock_on_stop=false; Stop will leave it applied",
             );
         }
-        crate::pool::invalidate_cache();
         Ok(())
     }
 
@@ -408,7 +407,6 @@ impl Supervisor {
             self.state.profile = Some(preset.miner);
         }
         let _ = self.state.save();
-        crate::pool::invalidate_cache();
         Ok(())
     }
 
@@ -448,7 +446,6 @@ impl Supervisor {
             log_line("stop: external miner left untouched");
             self.state = State::default();
             State::clear_file();
-            crate::pool::invalidate_cache();
             return Ok(());
         }
 
@@ -514,7 +511,6 @@ impl Supervisor {
 
         self.state = State::default();
         State::clear_file();
-        crate::pool::invalidate_cache();
         reset_result
     }
 

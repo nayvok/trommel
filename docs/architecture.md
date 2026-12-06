@@ -22,8 +22,8 @@ central rule; every other design decision follows from it.
 └───────┬──────────────────────┬───────────────────────┬───────────┘
         │ spawn (args vector)  │ pkexec                 │ HTTPS
         ▼                      ▼                       ▼
-  miner child            trommel-oc (root)        pool account API
-  (exactly one)           nvidia-smi --pl/-lgc/-lmc
+  miner child            trommel-oc (root)        miner downloads
+  (exactly one)           nvidia-smi --pl/-lgc/-lmc  (explicit install)
         │
         ├── local HTTP API 127.0.0.1:<api_port>
         └── log file ~/.local/state/trommel/miner.log
@@ -77,12 +77,11 @@ policy is in [SECURITY.md](../SECURITY.md).
 
 | Component | Can do | Cannot do |
 | --- | --- | --- |
-| `trommel` GUI/CLI | Edit its draft, call D-Bus, download into the user store | Tune GPUs directly, spawn the supervisor's miner |
+| `trommel` GUI/CLI | Edit its draft, call D-Bus, download into the user store and the update cache | Tune GPUs directly, spawn the supervisor's miner, install packages or run `apt`/`dpkg`/`pkexec` |
 | `trommeld` | Own the miner, call the helper through pkexec, read `nvidia-smi`, scan `/proc` | Run as root, write outside the user's dirs, grant polkit rights, kill an external miner |
 | `trommel guard` | Watch the daemon PID/start time and run emergency-stop after a crash | Touch GPUs directly, run as root |
 | `trommel-oc` (root, via pkexec) | One `nvidia-smi` call per GPU with numeric arguments | Accept paths, shell text, arbitrary commands or another GPU's UUID |
 | Miner binary | Mine, bind a local API port, write its log | Be audited by Trommel beyond the executable/checksum checks |
-| Pool API | Return statistics to the daemon | Control the miner, trigger a config change or see the wallet |
 
 The D-Bus service is a **same-user** interface: any process running as the user
 can call `GetConfig` and read the wallet. This is a normal desktop trust model;
@@ -105,6 +104,15 @@ it, each OC call asks for authentication.
 in a temporary directory, and an ELF/`#!` check before the binary is accepted.
 Miner binaries are never run as root and are never committed.
 
+**Application updates.** The check reads the release's `SHA256SUMS` over HTTPS,
+takes the mandatory digest from the versioned `trommel_<X.Y.Z>_amd64.deb` line,
+downloads that package into `~/.cache/trommel/updates/`, checks SHA-256 and the
+`.deb` archive header, and stops there. The app never executes or installs the
+package; the user runs `sudo apt install '<path>'`. There is no GitHub API, no
+token, no daemon-side check and no automatic check. Only HTTPS is accepted in
+normal use; the test-only `TROMMEL_RELEASES_BASE` hook may point at a loopback
+HTTP server.
+
 **Wallets, logs and diagnostics.** The config file contains the wallet in clear
 text; the status document and daemon log do not. `Config::redacted()` replaces
 wallets with `<redacted>` for `trommel diagnose --json`, **Copy diagnostics** and
@@ -113,10 +121,13 @@ power, temperature and shares — no wallet, worker, pool URL or IP — and is n
 uploaded. Test fixtures may only use `prl1test…`; `scripts/check-no-secrets.sh`
 rejects real-looking wallets and personal home paths.
 
-**Network.** The daemon calls the PearlHash account API for the configured
-wallet (60 s cache with backoff); the miner exposes a local HTTP API on
-`127.0.0.1:<api_port>`. Downloads happen only on an explicit install. There is
-no telemetry, analytics, update check or account.
+**Network.** The daemon talks to the miner's local HTTP API on
+`127.0.0.1:<api_port>`; miner downloads happen only on an explicit install. The
+GUI/CLI contact GitHub Releases only when the user runs `trommel update` or
+presses **Check for updates…**; that check and the optional `.deb` download are
+the only update traffic. The daemon never checks for updates and there is no
+telemetry, analytics, pool account API or account. A check sends the app
+version in the User-Agent and the user's IP to GitHub; nothing else is sent.
 
 **Limits.** A pre-existing manual clock lock cannot be read back through
 `nvidia-smi`, so Stop resets locks to the driver default. Fan control and
@@ -186,10 +197,10 @@ The component map:
 | `guard` | Independent supervisor for manual runs |
 | `status` | The status document (contract v5) |
 | `dbus` | Daemon service and client proxy |
-| `pool` | PearlHash account API, cache and backoff |
 | `minerapi` | Local miner API parsers, per-card hashrate and PCI mapping |
 | `bench` | A/B benchmark and report |
 | `download` | HTTPS install/import, path and archive safety |
+| `update` | Explicit release check, `SHA256SUMS` parsing, verified `.deb` download, install-kind guidance |
 | `versions` | Install registry, verify, usage checks, delete |
 | `diagnostics`, `i18n`, `util` | Redacted bundle, `tr(en, ru)` helper, formatting/time helpers |
 
@@ -208,9 +219,10 @@ the miner, the snapshot and the status.
 | Change GPU apply/restore | `crates/core/src/oc.rs`, `polkit/trommel-oc`, `scripts/e2e.sh` |
 | Change per-GPU participation | `crates/core/src/miners.rs` (`device_plan`), catalogue `device_flag`, `supervisor.rs`, `status.rs`, GUI cards, [ADR 0007](decisions.md#adr-0007) |
 | Change the config model | `crates/core/src/config.rs`, `docs/schema/*.json`, migration/normalize tests |
+| Change the app update check or release manifest | `crates/core/src/update.rs`, `trommel update`, the GUI Updates group, [ADR 0013](decisions.md#adr-0013) |
 | Add a D-Bus method | `crates/core/src/dbus.rs`, CLI/MCP callers, this document |
 | Add a status field | `crates/core/src/status.rs`, GUI rendering, CLI/MCP output |
-| Add a GUI page/dialog | `crates/cli/src/gui.rs`, [design.md](design.md), screenshots, UI smoke |
+| Add a GUI surface/dialog | `crates/cli/src/gui.rs`, [design.md](design.md), screenshots, UI smoke |
 | Add a CLI command | `crates/cli/src/main.rs`, [agents.md](agents.md), [user-guide.md](user-guide.md) |
 | Add an MCP tool | `crates/cli/src/mcp.rs`, `scripts/test-mcp.sh`, [agents.md](agents.md) |
 | Change packaging | `packaging/`, `scripts/package-deb.sh`, `.github/workflows/`, [development.md](development.md#packaging-and-releases) |
@@ -227,7 +239,7 @@ Config
 ├── active_preset: Option<String>
 ├── presets: { id -> Preset }
 │     coin, coin_symbol/name/wallet_prefix/hashrate_unit, algo,
-│     miner, miner_version, pool_url, pool_fee_pct, pool_api_url,
+│     miner, miner_version, pool_url, pool_fee_pct,
 │     wallet, worker, gpu: GpuProfile, api_port, expected_hashrate,
 │     miner_options, fee overrides, extra_args, env, timestamps
 ├── gpu_presets: { id -> GpuPreset }       // named per-card tuning templates
@@ -261,7 +273,7 @@ changes what is applied, and is ignored by `Config::diff`.
 The temperature policy is global in `behavior.temp_limit_c`/`temp_resume_c`
 because one miner process receives one temperature flag. The pool is user input:
 there is no catalogue pool id in the preset; the URL is authoritative and a known
-host only supplies a hint and a documented JSON API template.
+host only supplies a fee/name hint. Trommel does not query the pool.
 
 Presets reference a miner **id and version**, never a path. `miner_installs` is
 global and keyed `id@version`, so several versions of the same miner can stay
@@ -316,7 +328,7 @@ external tools. They are descriptive, not enforced by the daemon; `Preset`
    (`--gpu-list`, `--gpu-id` or `--devices`) with the participating
    `nvidia-smi` indices; a miner without such a flag aborts the start instead of
    quietly mining on every card. Record the absolute `state.miner_path`, write
-   state, schedule a one-shot clock check and clear the pool cache.
+   state and schedule a one-shot clock check.
 
 The snapshot captures every detected card, but `applied_gpus` holds
 the participating, tuned UUIDs, so Stop, shutdown and emergency-stop never
@@ -344,8 +356,8 @@ captured power limit, unlock the clocks, read the power back and clear the
 snapshot. On failure the snapshot is kept with `last_error` and the error is
 returned. If restore is disabled, Stop keeps the snapshot, leaves the settings
 on the cards and reports `oc.needs_restore`; it does not pretend the stock state
-was restored. State and pool cache are cleared either way, and the stop path
-holds the OC lock across kill + restore.
+was restored. State is cleared either way, and the stop path holds the OC lock
+across kill + restore.
 
 ### Clock verification
 
@@ -562,8 +574,8 @@ Benchmarks are sequential by design: one miner at a time is an invariant.
   `efficiency` is that power over the hashrate in the coin's display unit
   (`J/TH`, `J/MH`, …), or `null` for an external miner. The legacy
   `efficiency_j_per_th` is filled only when the unit really is J/TH;
-- `pool` — cached pool statistics when mining; `pool_error` keeps the last
-  failed fetch;
+- `pool_view` — applied pool name, endpoint and fee. There is no account data,
+  no balance and no pool API error field;
 - `oc` — `applied` (the snapshot was applied), `needs_restore` (applied while
   stopped), snapshot availability, stale-boot flag, restore-on-stop setting,
   last restore error and a first-card summary of the restore/default targets;
@@ -627,13 +639,10 @@ preset only references `miner@version`. The absolute installed path becomes
 `state.miner_path` when the supervisor starts it, so custom file names are
 stopped correctly.
 
-## Pool and miner statistics
+## Miner statistics
 
-- Pool statistics come from the PearlHash account API
-  (`https://pearlhash.xyz/api/account/<wallet>`). The call is cached for 60 s and
-  runs on a background thread with retry/backoff, because a slow API used to
-  block `Status::collect` for tens of seconds. Other pools show configured data
-  only.
+- The pool is configuration only: Trommel shows its name, endpoint and fee and
+  never asks it for account data. There is no balance, payout or worker list.
 - Miner statistics prefer the local HTTP API on `127.0.0.1:<api_port>`; if that
   fails, the daemon parses the tail of the miner log. The parser is
   driver-aware: WildRig (`hashrate.total[]`, `hashrate.threads[][]`,
@@ -760,6 +769,7 @@ The change is live and does not restart the miner.
 | `~/.local/state/trommel/bench/bench-<ts>.json` | A/B benchmark reports |
 | `~/.local/state/trommel/history/history-YYYYMMDD.jsonl` | One daemon-owned local sample per minute; 8-day retention |
 | `~/.local/share/trommel/miners/<id>/<version>/` | Installed miner binaries |
+| `~/.cache/trommel/updates/trommel_<version>_amd64.deb` | Downloaded, SHA-256-verified application package; never executed |
 | `/usr/libexec/trommel/trommel-oc` | Root helper |
 | `/usr/share/polkit-1/actions/io.github.nayvok.trommel.policy` | Polkit action |
 

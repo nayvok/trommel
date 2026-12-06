@@ -10,7 +10,9 @@ Download the latest `.deb` from GitHub Releases
 (<https://github.com/nayvok/trommel/releases/latest>) and install it with
 `sudo apt install ./trommel_amd64.deb`, or run the release
 `trommel-install.sh`, which verifies the SHA-256 first. There is no apt
-repository or PPA; upgrades are new release downloads.
+repository or PPA; upgrades are new release downloads. **Check for updates…**
+in the app menu (or `trommel update`) asks GitHub for the latest release on
+request; see [Updates](#updates).
 
 `./install.sh` is the developer path. A working NVIDIA driver and `nvidia-smi`
 are required. The app talks to the daemon over D-Bus; the daemon runs as your
@@ -19,14 +21,22 @@ user who installed the package. The background service and tray start at login
 by default; turn off **Settings → Behavior → Start Trommel at login** if you
 prefer to start it on demand.
 
+## Navigation
+
+Trommel has one screen: the dashboard. The header has **Refresh**, the title
+and the application menu. The menu opens **Settings** (`Ctrl+,`), the global
+**Miner library…**, the log, **Check for updates…**, About and **Quit**
+(`Ctrl+Q`). Settings is a dialog with a search button, not a page; presets are
+switched from the dashboard's **Active preset** row. There are no tabs.
+
 ## First run: create a preset
 
 Simple mode is on by default: the preset editor hides raw miner arguments and
 per-miner options. Turn it off in **Settings → Behavior → Simple mode** if you
 need them.
 
-A fresh install has **no preset**. The dashboard is the first page: it shows the
-detected cards, and the hero says that a preset is required. Press **Create
+A fresh install has **no preset**. The dashboard is the only screen: it shows
+the detected cards, and the hero says that a preset is required. Press **Create
 preset** (or **Start**, which explains the same thing) to open the preset editor.
 
 A preset stores:
@@ -41,10 +51,8 @@ A preset stores:
    runs at a time.
 3. **Pool** — the pool address is entered by hand (`host:port`); there is no
    pool dropdown. The pool fee is used for the effective-hashrate calculation.
-   When the host matches a known pool, Trommel offers its suggested fee and uses
-   its documented JSON account API; otherwise an optional **Pool API URL** can
-   point at a documented JSON endpoint. Without one, the dashboard says that
-   balance data is unavailable instead of inventing it.
+   When the host matches a known pool, Trommel offers its suggested fee. Trommel
+   does not query the pool for account data.
 4. **GPU settings** — each mining preset owns its own per-card participation,
    power limit and clock locks. Select **Tune** on a dashboard card to edit
    them. A new preset starts from stock; the last values are stored with the
@@ -73,14 +81,13 @@ If restore fails, the snapshot is kept and the error is shown.
   the actual value and shows efficiency in the coin's unit (`J/TH` for Pearl,
   `J/MH` for Ravencoin/Zilliqa). Efficiency uses only the participating cards;
   the rig power in the Active preset row still covers every detected card.
-- The **Pool and shares** group shows the pool name, endpoint, fee and API
-  status, accepted/rejected/stale shares with the acceptance percentage, and the
-  pending/paid/immature balance. Without a pool API, or before the first answer,
-  the balance is **—** with an explanation in the tooltip; it is never shown as
-  `0.000`. The group is hidden when no preset exists.
+- The **Pool and shares** group shows accepted/rejected/stale shares with the
+  acceptance percentage, then the pool name, endpoint and fee. Trommel does not
+  request a pool balance or any other account data. The group is hidden when no
+  preset exists.
 - A running miner that has not reported yet shows **—**, not `0`; a real zero
-  reported by the miner or pool is still shown as `0`. When stopped, the pool
-  row still names the configured endpoint.
+  reported by the miner is still shown as `0`. When stopped, the pool row still
+  names the configured endpoint.
 - **Start** in the dashboard hero card applies your edited draft before
   starting. Without a preset it explains how to create one; with a preset it
   names a missing wallet, pool or miner version and offers **Open preset**
@@ -137,15 +144,20 @@ A preset bundles coin/algorithm (Pearl/pearlhash in the current catalogue),
 pool, wallet, worker, miner version and miner options. GPU settings are edited
 on each card's **Tune** dialog, not in the preset editor. A preset references a miner **version**,
 not a path. Installing a version once makes every preset that references it see
-the version as installed. If a preset references a missing version, its row says
-so, Start is blocked, and **Install…** opens the miner library focused on that
-preset. Installed versions are managed in the library: you can verify, update
-and remove them there, and move one preset to an older version. Nothing changes
-a preset silently — see [Miner versions](#miner-versions).
+the version as installed. If a preset references a missing version, the preset
+switcher marks it and Start is blocked; open **Edit preset… → Miner library…**
+to install it. Installed versions are managed in the library: you can verify,
+update and remove them there, and move one preset to an older version. Nothing
+changes a preset silently — see [Miner versions](#miner-versions).
 
-![Presets](images/presets-en-dark.png)
+The dashboard's **Active preset** row names the current preset and has
+**Switch preset**. The switcher lists every preset with a check on the active
+one, then **New preset…**, **Edit preset…** and **Miner library…**. Selecting
+another preset goes through the normal Apply flow; Cancel in the restart/stop
+alert restores the previous one. With no preset the same row offers **Create
+preset**.
 
-The **Miner library** row on the Presets page opens the library dialog. It lists
+**Miner library…** in the application menu opens the global library. It lists
 the catalogue miners, every installed version with the presets that pin it, a
 per-preset version switch, and the A/B benchmark:
 
@@ -155,8 +167,8 @@ Presets open in a modal editor with a summary at the top, then **Coin and
 pool**, **Wallet**, **Miner**, **GPU** and **Advanced** groups, with
 **Cancel**/**Save** in the footer and **Duplicate**/**Delete…** at the end of
 the page. The algorithm of a known coin is read-only (it is set automatically);
-a custom coin keeps it editable. **Advanced** holds the miner options, pool API
-URL, API port, fee override and extra arguments, and Simple mode hides it.
+a custom coin keeps it editable. **Advanced** holds the miner options, miner API
+port, fee override and extra arguments, and Simple mode hides it.
 Saving applies immediately: a stopped miner is saved at once; a running miner
 gets the restart/stop dialog. Deleting asks for confirmation, names the preset,
 and explains that the daemon keeps mining with the previously applied preset
@@ -219,6 +231,12 @@ selected.
 
 ## Settings
 
+**Settings** is a dialog opened from the application menu or with `Ctrl+,`.
+The search button filters the rows by name; Esc clears the search or closes the
+dialog. **Save and apply** at the bottom of the Actions group applies the draft
+and closes the dialog; closing with X keeps the draft and the unsaved-changes
+banner. There is no Settings page.
+
 ![Settings](images/settings-en-dark.png)
 
 - **Behavior** — restart on crash, restore stock on stop (on by default),
@@ -237,9 +255,61 @@ selected.
   place to rename or delete saved per-card tuning templates.
 - **Actions** — **Save and apply**, **Copy diagnostics** (redacted), **Restore
   stock**.
+- **Updates** — the current version, an explicit **Check now** button and, when
+  a newer release exists, **Download .deb** and **Release notes**. The check is
+  manual; see [Updates](#updates).
 
 The per-card **Tune** dialog on the dashboard is the only place that edits a
 single card's override; Settings no longer repeats the card list.
+
+## Updates
+
+Trommel checks GitHub Releases **only when you ask**. There is no background
+check, no timer and no request from the daemon. **Check for updates…** in the
+app menu opens Settings, scrolls to the **Updates** group and starts the check;
+the same group is at the bottom of Settings.
+
+1. Press **Check now**. Trommel reads the release's `SHA256SUMS` and compares
+   the published version with the one you run. The result says either that you
+   are up to date or that a newer version is available.
+2. With an update available, press **Download .deb**. The package is saved to
+   `~/.cache/trommel/updates/`, its SHA-256 is checked against the release
+   manifest and the file is checked to be a Debian package. Trommel never
+   installs it and never runs it.
+3. Press **Copy command** and run the copied command, for example:
+
+   ```bash
+   sudo apt install '/home/user/.cache/trommel/updates/trommel_0.9.0_amd64.deb'
+   ```
+
+   Or press **Open folder** and install the file with your file manager. Stop
+   mining before you restart the background service.
+4. Install the package, restart Trommel, and after stopping mining run
+   `systemctl --user restart trommeld` so the daemon also uses the new binary.
+   Installing the package does not stop a running miner; the old daemon keeps
+   running until you restart it.
+
+The same check is available in a terminal:
+
+```bash
+trommel update             # human summary
+trommel update --json      # status, latest version, release URL, digest
+trommel update --download  # download and verify the .deb; still does not install
+```
+
+`status` is `available`, `up_to_date` or `unsupported`; `unsupported` means the
+published package is not for this architecture (only `amd64` is released).
+Errors (no network, GitHub unavailable, a malformed release manifest) are
+reported in the row or on stderr; the app does not retry silently.
+
+The check trusts HTTPS and the GitHub release account. The SHA-256 catches a
+corrupted or swapped download; it is not a release signature. A signed release
+or an apt repository is future work ([roadmap](roadmap.md#next-not-scheduled)).
+
+A developer install (`./install.sh`, binaries in `~/.local/bin`) is not the
+package: the GUI hides **Download .deb** and suggests updating the checkout with
+`git pull && ./install.sh`. The CLI can still download the package, but the
+`.deb` installs to `/usr`.
 
 ## Clock locks (advanced)
 
@@ -378,7 +448,7 @@ The related switches live in **Settings → Behavior**:
 
 ## Benchmarks
 
-**Presets → Miner library → A/B benchmark** (or `trommel bench --minutes 3`)
+**Switch preset → Miner library… → A/B benchmark** (or `trommel bench --minutes 3`)
 stops mining, runs each selected miner sequentially, records raw and fee-adjusted
 effective hashrate, restarts the previous miner if it was running, and prints the
 winner. Benchmarking moves a real rig: the miner stops for the duration of the
@@ -398,6 +468,10 @@ review the diff. For MCP-aware agents, run `trommel mcp` (read-only) or
 - **Service is not running** — `systemctl --user start trommeld` or just reopen
   the app; D-Bus activation should start it. Check
   `journalctl --user -b -u trommeld`.
+- **The update check fails** — the check needs GitHub Releases. Check your
+  network and proxy, then retry; the row shows the error and the app does not
+  retry by itself. A release published without `SHA256SUMS` cannot be checked.
+  `trommel update --json` prints the same error on stderr and exits non-zero.
 - **GPU unavailable** — check `nvidia-smi` as your user; a container or Flatpak
   sandbox may hide the device nodes.
 - **OC not applied** — check the polkit helper/policy. The app aborts the start
@@ -409,5 +483,3 @@ review the diff. For MCP-aware agents, run `trommel mcp` (read-only) or
   but the selected miner has no documented device flag. Enable every card or
   choose a miner that supports device selection; Trommel does not fall back to
   running on all cards.
-- **No pool balance** — the pool API is cached for a minute and backs off after
-  failures; only PearlHash has an account API adapter.

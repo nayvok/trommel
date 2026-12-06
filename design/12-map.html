@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="dsh-design" content="web">
+  <title>Trommel · Карта прототипа</title>
+  <script src="assets/early.js"></script>
+  <link rel="stylesheet" href="assets/tokens.css">
+  <link rel="stylesheet" href="assets/adw.css">
+</head>
+<body data-screen="map">
+  <div class="studio" data-slot="studio"></div>
+
+  <main class="map">
+    <div class="map-inner">
+      <p class="map-kicker">Trommel · прототип интерфейса</p>
+      <h1 class="map-title">Карта экранов</h1>
+      <p class="map-lead">9 экранов и 2 подтверждения из <span class="mono">docs/design.md</span>,
+        перенесённые в кликабельный прототип: вид libadwaita 1.9.1 (Yaru / Adwaita), русские тексты, живая симуляция рига.
+        Ниже — три отдельных концепта навигации без вкладок; оригинальные 01–12 они не заменяют.
+        Всё, что вы видите, — мок: реальные настройки, майнер и <span class="mono">trommeld</span> не затрагиваются.</p>
+
+      <section class="map-section">
+        <h2>Основные экраны</h2>
+        <div class="map-grid">
+          <a class="map-card" href="01-dashboard.html">
+            <span class="n">01</span><span class="t">Дашборд</span>
+            <span class="d">Хешрейт-герой со Start/Stop, карты с искрами, пул и шары, замечания.</span>
+            <span class="go">Открыть →</span>
+          </a>
+          <a class="map-card" href="02-presets.html">
+            <span class="n">02</span><span class="t">Пресеты</span>
+            <span class="d">Список пресетов с активным и кнопкой «Использовать», вход в библиотеку.</span>
+            <span class="go">Открыть →</span>
+          </a>
+          <a class="map-card" href="03-settings.html">
+            <span class="n">03</span><span class="t">Настройки</span>
+            <span class="d">Поведение, сторож хешрейта, GPU-политика, действия. Общий баннер неприменённого — над страницей.</span>
+            <span class="go">Открыть →</span>
+          </a>
+        </div>
+      </section>
+
+      <section class="map-section">
+        <h2>Диалоги</h2>
+        <div class="map-grid">
+          <a class="map-card" href="04-preset-editor.html">
+            <span class="n">04</span><span class="t">Редактор пресета</span>
+            <span class="d">Монета и пул, кошелёк, майнер с комиссиями, GPU-сводка, дополнительно.</span>
+            <span class="go">Открыть →</span>
+          </a>
+          <a class="map-card" href="05-miner-library.html">
+            <span class="n">05</span><span class="t">Библиотека майнеров</span>
+            <span class="d">Версии, проверка и удаление, версии в пресетах, A/B-сравнение.</span>
+            <span class="go">Открыть →</span>
+          </a>
+          <a class="map-card" href="06-miner-install.html">
+            <span class="n">06</span><span class="t">Установка майнера</span>
+            <span class="d">Версия из каталога, импорт бинарника, HTTPS-источник и состояние установки.</span>
+            <span class="go">Открыть →</span>
+          </a>
+          <a class="map-card" href="07-gpu-tune.html">
+            <span class="n">07</span><span class="t">Настройка GPU</span>
+            <span class="d">Питание и локи, «сейчас» для сверки, применение к другим картам.</span>
+            <span class="go">Открыть →</span>
+          </a>
+          <a class="map-card" href="08-gpu-presets.html">
+            <span class="n">08</span><span class="t">Пресеты GPU</span>
+            <span class="d">Шаблоны питания и частот: переименование и удаление.</span>
+            <span class="go">Открыть →</span>
+          </a>
+          <a class="map-card" href="09-history.html">
+            <span class="n">09</span><span class="t">История</span>
+            <span class="d">1 ч / 24 ч / 7 д, выбор карты, график и экспорт CSV.</span>
+            <span class="go">Открыть →</span>
+          </a>
+        </div>
+      </section>
+
+      <section class="map-section">
+        <h2>Подтверждения</h2>
+        <div class="map-grid">
+          <a class="map-card" href="10-apply-alert.html">
+            <span class="n">10</span><span class="t">Применение изменений</span>
+            <span class="d">Перезапуск или остановка майнера — единственный способ применить правки.</span>
+            <span class="go">Открыть →</span>
+          </a>
+          <a class="map-card" href="11-delete-preset.html">
+            <span class="n">11</span><span class="t">Удаление пресета</span>
+            <span class="d">Называет пресет и объясняет, что сервис продолжит майнить по прежнему.</span>
+            <span class="go">Открыть →</span>
+          </a>
+        </div>
+      </section>
+
+      <section class="map-section map-section--concepts">
+        <h2>Концепты навигации · не оригинал</h2>
+        <p class="map-note">Три варианта одного решения: убрать вкладки. Они не заменяют 01–12 и не являются финальной
+          спецификацией — это макеты для разговора. Каждый открывается отдельным фреймом и остаётся кликабельным.</p>
+        <div class="map-grid">
+          <a class="map-card map-card--rec" href="13-concept-a.html">
+            <span class="n">A</span><span class="t">Один экран <span class="map-rec">рекомендую</span></span>
+            <span class="d">Настройки — в меню диалогом с поиском, пресеты — в строке «Риг» попапом «Сменить».</span>
+            <span class="go">Открыть →</span>
+          </a>
+          <a class="map-card" href="14-concept-b.html">
+            <span class="n">B</span><span class="t">Пресет в шапке</span>
+            <span class="d">Активный пресет — заголовок окна; дропдаун в шапке, настройки — в меню.</span>
+            <span class="go">Открыть →</span>
+          </a>
+          <a class="map-card" href="15-concept-c.html">
+            <span class="n">C</span><span class="t">Настройки пилюлей</span>
+            <span class="d">Кнопка «Настройки» в шапке открывает диалог; пресеты — в диалоге «Все пресеты».</span>
+            <span class="go">Открыть →</span>
+          </a>
+        </div>
+      </section>
+
+      <section class="map-section">
+        <h2>Что можно потыкать</h2>
+        <div class="map-list">
+          <div>
+            <h3>Запуск и остановка</h3>
+            <p>«Остановить» на герое гасит сессию: значения становятся прочерками, аптайм — «—».
+              «Запустить» показывает «Запускаю…», затем с нуля разгоняет хешрейт и аптайм.</p>
+          </div>
+          <div>
+            <h3>Применение правок</h3>
+            <p>Переключатель карты или настройка в «Настройках» помечает черновик — появляется баннер.
+              «Применить» при работающем майнере ведёт на алерт перезапуска, без майнера — тост «Применено».</p>
+          </div>
+          <div>
+            <h3>Установка и сравнение</h3>
+            <p>В установке «Установить» показывает состояние загрузки и возвращает в библиотеку.
+              A/B-сравнение считает проценты и объявляет лучший майнер.</p>
+          </div>
+          <div>
+            <h3>Окна и раскрытия</h3>
+            <p>Меню → «О Trommel» открывает About; «Вернуть сток» (когда майнер остановлен) — алерт возврата;
+              «Переименовать» и «Удалить…» в пресетах GPU открывают свои диалоги поверх текущего; иконка
+              удаления версии в библиотеке — блокирующий алерт «Эта версия используется». Combo-строки
+              раскрывают настоящий список, «Источник загрузки» разворачивается, средняя кнопка окна
+              разворачивает и восстанавливает рамку.</p>
+          </div>
+          <div>
+            <h3>Состояния</h3>
+            <p>Селектор в верхней панели переключает 8 состояний: одна карта, нет GPU, сервис не запущен,
+              внешний майнер, нет пресета, неустановленная версия, перегрев.</p>
+          </div>
+          <div>
+            <h3>Оформление и язык</h3>
+            <p>Две оболочки — Yaru (Ubuntu, оранжевый акцент) и Adwaita (стоковый GNOME, синий) —
+              в светлой и тёмной схеме: метрики из libadwaita 1.9.1. Тексты русские: источник
+              в коде остаётся английским, это перевод.</p>
+          </div>
+          <div>
+            <h3>Перенос в код</h3>
+            <p>Каждый экран собран из классов libadwaita: <code>.headerbar</code>, <code>.prefs</code>,
+              <code>.boxed</code>, <code>.row</code>, <code>.hero</code>, <code>.gpu-card</code>, <code>.dialog</code>.
+              Отдельный файл — отдельная GTK-функция.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="map-section">
+        <h2>Пока не покрыто</h2>
+        <div class="map-list">
+          <div>
+            <h3>Трей</h3>
+            <p>Меню StatusNotifierItem (статус, Start/Stop, показать окно, выход) — отдельная поверхность
+              панели, в прототип не входит.</p>
+          </div>
+          <div>
+            <h3>Файловый диалог импорта</h3>
+            <p>«Импортировать бинарник» в установке показывает тост: настоящий выбор файла — системный
+              диалог GTK, а не часть макета.</p>
+          </div>
+          <div>
+            <h3>Первый запуск без конфига</h3>
+            <p>Состояние «нет пресета» есть в селекторе, но онбординг-визард первого запуска не собран.</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="assets/mock.js"></script>
+  <script>Mock.boot({ screen: 'map', active: 'dashboard' });</script>
+</body>
+</html>

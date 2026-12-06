@@ -1,0 +1,1282 @@
+/* Trommel design studio — libadwaita replica.
+ *
+ * Values are read from the libadwaita 1.9.1 stylesheet shipped on the target
+ * (gresource org/gnome/Adwaita/styles/gtk.css and the Yaru variants):
+ *   headerbar 47px with 6/7px box padding, buttons 34px / radius 9,
+ *   window controls 24px circles in 34px hit areas with 3px spacing,
+ *   card radius 12, dialog radius 15, alert radius 18 with 44px responses,
+ *   rows 55, switch 46×26, view switcher 34 (3px padding),
+ *   popover 15/8px with 32px items, dialog footer 10/12/12.
+ * Shell-specific colours live in tokens.css and are copied from the same
+ * Yaru / Adwaita CSS, not invented here.
+ */
+
+*,
+*::before,
+*::after { box-sizing: border-box; }
+
+html, body { height: 100%; }
+
+body {
+  margin: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  font-family: var(--font-ui);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  color: var(--fg);
+  background: var(--desktop-bg);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+a { color: inherit; text-decoration: none; }
+button { font: inherit; color: inherit; }
+svg { display: block; }
+h1, h2, h3, p { margin: 0; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ============================================================ studio bar */
+
+.studio {
+  order: 2;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s3);
+  height: 36px;
+  padding: 0 var(--s3);
+  background: var(--studio-bg);
+  border-top: 1px solid rgba(0, 0, 0, .55);
+  color: var(--studio-fg);
+  font-size: 12px;
+  position: relative;
+  z-index: 10;
+}
+
+.studio-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin-left: auto;
+}
+
+.studio-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--studio-muted);
+  font-size: 12px;
+}
+.studio-field > span { white-space: nowrap; }
+
+.studio select,
+.studio-btn {
+  height: 30px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--studio-line);
+  background: var(--studio-panel);
+  color: var(--studio-fg);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 0 10px;
+  cursor: pointer;
+  appearance: none;
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+.studio select {
+  padding-right: 28px;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%239b9ba4' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'><path d='M6 9l6 6 6-6'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+}
+.studio select:hover,
+.studio-btn:hover { background: #262932; border-color: rgba(255, 255, 255, .18); }
+.studio-btn { display: inline-flex; align-items: center; gap: 6px; }
+.studio-btn svg { width: 14px; height: 14px; }
+.studio-btn--ghost { background: transparent; }
+
+/* ============================================================== stage */
+
+.stage {
+  order: 1;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  justify-content: center;
+  /* 800px canvas − 36px studio bar − 4px top gap = the app's 880×760 default. */
+  padding: 4px 16px 0;
+}
+
+.window {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  /* The real window defaults to 880×760; keep that width so pages are
+     measured at the same size as the docs screenshots and gui.rs. */
+  width: min(880px, 100%);
+  min-width: 0;
+  min-height: 0;
+  background: var(--window-bg);
+  border-radius: var(--r-xl);
+  box-shadow: var(--shadow-window);
+  overflow: hidden;
+  transition: width var(--dur) var(--ease), border-radius var(--dur) var(--ease);
+}
+
+/* GtkWindowControls: the middle button really maximises the mock window
+   instead of pretending. A maximised GTK window fills the work area and
+   drops the rounded corners. */
+.window.is-maximized {
+  width: 100%;
+  border-radius: 0;
+}
+.stage:has(> .window.is-maximized) { padding: 0; }
+
+/* ============================================================ headerbar */
+
+.headerbar {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 6px;
+  height: var(--headerbar-h);
+  padding: 0 7px;
+  background: var(--headerbar-bg);
+  border-bottom: 1px solid var(--line);
+  position: relative;
+  z-index: 5;
+}
+
+.headerbar-side {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.headerbar-side--end { justify-content: flex-end; margin-left: 6px; }
+
+.headerbar-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+
+.headerbar-title {
+  display: none;
+  font-weight: 700;
+  font-size: var(--fs-body);
+  white-space: nowrap;
+}
+
+/* AdwViewSwitcher is a flat toggle group: no track around the three items,
+   only the active item gets a 10% fill and a 15% inset border. */
+.switcher {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  min-height: 34px;
+  padding: 0;
+  background: transparent;
+  max-width: 100%;
+}
+
+.switcher a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 9px;
+  font-size: var(--fs-body);
+  font-weight: 700;
+  color: var(--fg);
+  white-space: nowrap;
+  transition: background var(--dur) var(--ease);
+}
+.switcher a svg { width: 16px; height: 16px; }
+.switcher a:hover { background: color-mix(in srgb, currentColor 7%, transparent); }
+.switcher a[aria-current="page"] {
+  background: var(--switcher-active-bg);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 15%, transparent);
+}
+
+.iconbtn {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--fg);
+  cursor: pointer;
+  transition: background var(--dur) var(--ease);
+}
+.iconbtn svg { width: 16px; height: 16px; }
+.iconbtn:hover { background: var(--btn-bg); }
+.iconbtn:active { background: var(--btn-active); }
+
+/* GtkWindowControls: a 34px flat button around a 24px circle. The circle is
+   color-mix(currentColor 10%) with a 15% inset border, exactly like
+   windowcontrols > button > image in the real stylesheet. */
+.windowcontrols {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 6px;
+}
+.windowcontrols button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 5px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--fg);
+  cursor: pointer;
+}
+.windowcontrols .wc {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 15%, transparent);
+  transition: background var(--dur) var(--ease);
+}
+.windowcontrols button:hover .wc { background: color-mix(in srgb, currentColor 15%, transparent); }
+.windowcontrols button:active .wc { background: color-mix(in srgb, currentColor 30%, transparent); }
+.windowcontrols svg { width: 16px; height: 16px; }
+.windowcontrols [data-win="minimize"] svg { width: 14px; height: 14px; }
+
+/* ================================================================ view */
+
+.view {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  position: relative;
+  background: var(--window-bg);
+  scrollbar-width: thin;
+  scrollbar-color: var(--trough) transparent;
+}
+.view::-webkit-scrollbar { width: 10px; }
+.view::-webkit-scrollbar-thumb {
+  background: var(--trough);
+  border-radius: var(--r-pill);
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+
+/* While a dialog is open the page keeps its surfaces but drops its text:
+   the dialog must be the only reading surface, and a dimmed copy of the
+   page behind it is not something the review needs to read. */
+.view.is-backdrop .hero-value,
+.view.is-backdrop .hero-line,
+.view.is-backdrop .hero-meta,
+.view.is-backdrop .caption,
+.view.is-backdrop .row-title,
+.view.is-backdrop .row-sub,
+.view.is-backdrop .bubble-val,
+.view.is-backdrop .bubble-label,
+.view.is-backdrop .bubble-hint,
+.view.is-backdrop .gpu-title,
+.view.is-backdrop .gpu-sub,
+.view.is-backdrop .gpu-hash-val,
+.view.is-backdrop .pill,
+.view.is-backdrop .chip,
+.view.is-backdrop .accent,
+.view.is-backdrop .btn,
+.view.is-backdrop .group-title,
+.view.is-backdrop .group-desc,
+.view.is-backdrop .spin-val,
+.view.is-backdrop .combo,
+.view.is-backdrop .entry-row { visibility: hidden; }
+/* The view switcher is page content too; a dialog must not share its line. */
+.window:has(.dialog-layer) .headerbar-center { visibility: hidden; }
+
+.switcher-bar {
+  display: none;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-around;
+  gap: var(--s1);
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  background: var(--headerbar-bg);
+  border-top: 1px solid var(--line);
+}
+.switcher-bar a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 84px;
+  padding: 4px 10px;
+  border-radius: var(--r-sm);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.switcher-bar a svg { width: 18px; height: 18px; }
+.switcher-bar a[aria-current="page"] { color: var(--fg); background: var(--hover); }
+
+/* ========================================================= preferences */
+
+.prefs {
+  /* AdwPreferencesPage: a 600px clamp with 12px side margins (group = 576). */
+  width: min(600px, 100%);
+  margin: 0 auto;
+  padding: 24px 12px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s5);
+}
+
+.group { display: flex; flex-direction: column; }
+
+/* The New preset button sits in its own PreferencesGroup in gui.rs. */
+.preset-new {
+  display: flex;
+  justify-content: center;
+  /* The button is its own PreferencesGroup: keep the real 50 px gap below
+     the list and the 55 px gap to the next group header. */
+  margin-top: -15px;
+  padding: 8px 0 3px;
+}
+
+.group-title {
+  font-size: var(--fs-body);
+  font-weight: 700;
+  padding: 0 0 6px;
+}
+.group-desc {
+  font-size: var(--fs-small);
+  color: var(--muted);
+  padding: 0 0 6px;
+}
+
+.boxed {
+  background: var(--card-bg);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s3);
+  min-height: 55px;
+  padding: 0 var(--s3);
+  position: relative;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+}
+.row + .row { border-top: 1px solid var(--card-shade); }
+.row--link { cursor: pointer; transition: background var(--dur) var(--ease); }
+.row--link:hover { background: var(--hover); }
+.row--link:active { background: var(--pressed); }
+
+.row-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1 1 160px; margin-block: 6px; }
+.row-title { font-size: var(--fs-body); font-weight: 400; line-height: 1.3; }
+.row-sub { font-size: var(--fs-small); color: var(--muted); line-height: 1.35; overflow-wrap: anywhere; }
+.row-suffix { display: flex; align-items: center; gap: 6px; margin-left: auto; flex: 0 0 auto; }
+.row-suffix .chev { color: var(--muted); }
+.row-suffix .chev svg { width: 16px; height: 16px; }
+.row-suffix .btn { height: var(--btn-h-compact); font-size: var(--fs-body); padding: 0 13px; }
+
+.row--stack { align-items: flex-start; padding-block: 6px; }
+
+.row-prefix {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  flex: 0 0 auto;
+}
+.row-prefix svg { width: 18px; height: 18px; }
+
+details.expander { border-top: 1px solid var(--card-shade); }
+details:not([open]) > .expander-body { display: none; }
+details.expander > summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: 8px var(--s3);
+  min-height: var(--row-h);
+}
+details.expander > summary::-webkit-details-marker { display: none; }
+details.expander > summary:hover { background: var(--hover); }
+details.expander > summary .chev svg { transition: transform var(--dur) var(--ease); }
+details.expander > summary .row-sub {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+details.expander[open] > summary .chev svg { transform: rotate(180deg); }
+.expander-body { padding: 0 0 var(--s2); }
+
+/* ============================================================ controls */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--btn-h);
+  padding: 0 17px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--fg);
+  font-size: var(--fs-body);
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.btn svg { width: 16px; height: 16px; }
+.btn:hover { background: var(--btn-hover); }
+.btn:active { background: var(--btn-active); }
+.btn:disabled { opacity: .5; cursor: default; }
+.btn:disabled:hover { background: transparent; }
+
+.btn--suggested { background: var(--accent-strong); color: var(--accent-fg); }
+.btn--suggested:hover { background: var(--accent-strong); filter: brightness(1.08); }
+.btn--suggested:active { filter: brightness(.94); }
+.btn--suggested:disabled:hover { filter: none; }
+
+.btn--destructive { background: var(--error-bg); color: var(--destructive-color); }
+.btn--destructive:hover { filter: brightness(1.12); }
+
+.btn--pill { border-radius: var(--r-pill); height: var(--btn-h-compact); padding: 0 13px; font-size: var(--fs-body); }
+.btn--icon { width: var(--btn-h); padding: 0; }
+
+/* The preset editor's Duplicate / Delete… pair is a centred action row in
+   gui.rs, not two chevron rows. */
+.editor-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2);
+  padding: 8px 0;
+}
+
+.switch {
+  position: relative;
+  flex: 0 0 auto;
+  width: var(--switch-w);
+  height: var(--switch-h);
+  padding: 3px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--trough);
+  cursor: pointer;
+  transition: background var(--dur) var(--ease);
+}
+.switch .knob {
+  display: block;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 2px 4px rgba(0, 0, 6, .20);
+  transition: transform var(--dur) var(--ease);
+}
+.switch:hover { background: var(--btn-hover); }
+.switch:disabled { opacity: .5; cursor: default; }
+.switch:disabled:hover { background: var(--trough); }
+.switch[aria-checked="true"] { background: var(--accent); }
+.switch[aria-checked="true"]:hover { filter: brightness(1.08); }
+.switch[aria-checked="true"] .knob { transform: translateX(20px); }
+
+.spin { display: flex; align-items: center; gap: 6px; }
+.spin-val {
+  min-width: 34px;
+  text-align: right;
+  font-size: var(--fs-body);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.step {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--btn-bg);
+  color: var(--fg);
+  cursor: pointer;
+  transition: background var(--dur) var(--ease);
+}
+.step svg { width: 14px; height: 14px; }
+.step:hover { background: var(--btn-hover); }
+
+.combo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--btn-h-compact);
+  padding: 0 8px 0 10px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--fg);
+  font-size: var(--fs-body);
+  cursor: pointer;
+  transition: background var(--dur) var(--ease);
+}
+.combo:hover { background: var(--btn-hover); }
+.combo svg { width: 14px; height: 14px; color: var(--muted); }
+
+.entry-row {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  min-height: 55px;
+  padding: 6px 30px 6px var(--s3);
+  background: transparent;
+}
+/* AdwEntryRow shows a small pencil while the row is not focused. */
+.entry-row::after {
+  content: "";
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  transform: translateY(-50%);
+  background: var(--muted);
+  opacity: .75;
+  -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M4.5 19.5l4.2-1 10-10a2.1 2.1 0 0 0-3-3l-10 10z'/></svg>") center / 16px 16px no-repeat;
+  mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M4.5 19.5l4.2-1 10-10a2.1 2.1 0 0 0-3-3l-10 10z'/></svg>") center / 16px 16px no-repeat;
+}
+.entry-row:focus-within::after { opacity: 0; }
+.entry-row + .entry-row { border-top: 1px solid var(--card-shade); }
+.entry-row label { font-size: var(--fs-micro); color: var(--muted); font-weight: 400; }
+.entry-row input {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--fs-body);
+  padding: 2px 0;
+}
+.entry-row input:focus { outline: none; }
+.entry-row:focus-within { box-shadow: inset 0 0 0 2px var(--accent); }
+
+.hint { font-size: var(--fs-small); color: var(--muted); padding: 0 var(--s3) var(--s3); max-width: 60ch; }
+.hint--tight { padding-bottom: var(--s2); }
+
+.seg {
+  display: inline-flex;
+  align-self: flex-start;
+  width: max-content;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-sm);
+  background: var(--btn-bg);
+}
+.seg a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 6px;
+  font-size: var(--fs-body);
+  font-weight: 700;
+  color: var(--muted-2);
+  white-space: nowrap;
+}
+.seg a:hover { color: var(--fg); }
+.seg a[aria-current="true"] { background: var(--switcher-active-bg); color: var(--fg); box-shadow: 0 1px 2px rgba(0, 0, 6, .18); }
+
+/* ================================================================ hero */
+
+.dashboard {
+  /* dashboard_box: 18 px top, 24 px bottom, 12 px sides; the 34 px gap also
+     covers the PreferencesGroup header margin the real group adds. */
+  padding: 22px clamp(12px, 5.4vw, 52px) 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+  width: 100%;
+  max-width: 940px;
+  margin: 0 auto;
+}
+
+.dashboard .group-title,
+.dashboard .group-desc { padding-inline: 0; }
+
+.hero {
+  position: relative;
+  border-radius: 16px;
+  background: var(--accent-tint);
+  border: 1px solid var(--accent-line);
+  box-shadow: var(--shadow-hero);
+  padding: 18px 20px 13px;
+}
+
+.hero-top { display: flex; align-items: flex-start; gap: 12px; }
+.hero-top > div:first-child { min-width: 0; }
+
+.hero-value {
+  font-size: var(--fs-hero);
+  font-weight: 800;
+  line-height: 1.04;
+  letter-spacing: -.025em;
+  color: var(--accent-color);
+  font-variant-numeric: tabular-nums;
+  margin-top: 6px;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.hero-value .unit { font-size: var(--fs-body); font-weight: 600; letter-spacing: 0; color: var(--accent-text); }
+.hero-value--empty { color: var(--muted); }
+
+.hero-line { font-size: var(--fs-small); margin-top: 16px; }
+.hero-line .dim { color: var(--muted); }
+
+.hero-rule { height: 1px; background: var(--accent-line); margin: 9px 0 5px; }
+
+.hero-foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.hero-foot .btn { height: 34px; padding: 0 14px; font-size: var(--fs-body); }
+.hero-meta {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: var(--fs-micro);
+  color: var(--muted);
+  line-height: 1.4;
+  /* The real row is a single ellipsized line, not a wrapped paragraph. */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hero-first { display: flex; align-items: center; gap: var(--s4); flex-wrap: wrap; }
+.hero-first-copy { flex: 1 1 260px; min-width: 0; }
+.hero-first-title { font-size: var(--fs-hash); font-weight: 700; letter-spacing: -.01em; }
+.hero-first-text { font-size: var(--fs-small); color: var(--muted); margin-top: 4px; max-width: 46ch; }
+
+/* ================================================================ pills */
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pill--mining { background: var(--success-bg); color: var(--success); }
+.pill--stopped { background: var(--btn-bg); color: var(--muted); }
+.pill--external { background: var(--warning-bg); color: var(--warning); }
+.pill--offline { background: var(--error-bg); color: var(--error); }
+.pill--accent { background: var(--accent-tint); color: var(--accent-color); }
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: var(--r-pill);
+  background: var(--chip-bg);
+  font-size: var(--fs-micro);
+  font-weight: 400;
+  color: var(--fg);
+  white-space: nowrap;
+}
+.chip--muted { background: transparent; color: var(--muted); padding: 0 4px; }
+.chip--accent { background: var(--accent-tint); color: var(--accent-color); }
+.chip--warning { background: var(--warning-bg); color: var(--warning); }
+.chip--error { background: var(--error-bg); color: var(--error); }
+.chip--success { background: var(--success-bg); color: var(--success); }
+
+/* ============================================================ gpu cards */
+
+.gpu-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(244px, 1fr));
+  gap: 16px;
+  margin-top: 8px;
+}
+.gpu-grid--single { grid-template-columns: 1fr; }
+
+.gpu-card {
+  display: flex;
+  flex-direction: column;
+  background: var(--card-bg);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-card);
+  /* .trommel-gpu-card: 12 px padding; the card is a Box with 8 px spacing. */
+  padding: 12px;
+  min-width: 0;
+}
+
+.gpu-head { display: flex; align-items: flex-start; gap: var(--s2); }
+.gpu-head-main { min-width: 0; flex: 1 1 auto; }
+.gpu-title { font-size: var(--fs-body); font-weight: 700; line-height: 1.25; }
+.gpu-sub { font-size: var(--fs-micro); color: var(--muted); line-height: 1.3; margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.gpu-hash { margin-top: 8px; }
+.gpu-hash-val {
+  font-size: var(--fs-hash);
+  font-weight: 700;
+  color: var(--accent-color);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.01em;
+  line-height: 1.0;
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+.gpu-hash-val .unit { font-size: var(--fs-small); color: var(--accent-text); font-weight: 600; }
+.gpu-hash-val.is-idle { color: var(--muted); }
+.gpu-hash-val.is-idle .idle { color: var(--muted); }
+.gpu-hash-val .idle { font-size: var(--fs-small); color: var(--muted); font-weight: 400; }
+
+.spark { color: var(--accent); }
+.spark--hash { width: 100%; height: 24px; margin: 4px 0 0; }
+.spark--bubble { width: calc(100% + 18px); height: 30px; margin: 4px -9px -6px; }
+
+.bubbles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.gpu-grid--single .bubbles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+
+.bubble {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--card-alt);
+  border-radius: 10px;
+  padding: 6px 9px 0;
+  min-height: 78px;
+  min-width: 0;
+}
+.bubble-val {
+  font-size: var(--fs-value);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  letter-spacing: -.01em;
+  white-space: nowrap;
+}
+.bubble-val .unit { font-size: var(--fs-micro); font-weight: 600; color: var(--muted-2); margin-left: 2px; }
+.bubble-label { font-size: var(--fs-micro); color: var(--muted-2); line-height: 1.3; }
+.bubble-hint { font-size: var(--fs-micro); color: var(--muted-2); line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bubble--warm { color: var(--warning); }
+.bubble--hot { color: var(--error); }
+.bubble--warm .bubble-val, .bubble--hot .bubble-val { color: inherit; }
+.bubble--warm .spark { color: var(--warning); }
+.bubble--hot .spark { color: var(--error); }
+
+.gpu-foot { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.gpu-foot .btn { margin-left: auto; }
+
+.gpu-empty {
+  padding: 18px 16px;
+  text-align: center;
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+
+/* ============================================================== banners */
+
+.banner {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: 6px 12px;
+  font-size: var(--fs-small);
+  background: var(--banner-bg);
+  color: var(--fg);
+  border-bottom: 1px solid var(--line);
+}
+.banner--draft { background: var(--banner-bg); }
+.banner-title { flex: 1 1 auto; min-width: 0; }
+.banner-spacer { margin-left: auto; display: flex; gap: var(--s2); }
+.banner .btn { color: var(--accent-text); }
+.banner .btn { height: var(--btn-h-compact); font-size: var(--fs-body); padding: 0 13px; }
+
+/* =============================================================== toasts */
+
+.toasts {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  align-items: center;
+  pointer-events: none;
+  width: max-content;
+  max-width: calc(100% - 32px);
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: 6px 6px 6px 12px;
+  border-radius: 150px;
+  background: var(--toast-bg);
+  color: var(--toast-fg);
+  font-size: var(--fs-small);
+  font-weight: 400;
+  box-shadow: var(--shadow-toast);
+  pointer-events: auto;
+  animation: toast-in var(--dur-slow) var(--ease);
+}
+.toast .btn { color: #ff9c73; height: 26px; padding: 0 12px; font-size: 13px; }
+:root[data-shell="adwaita"] .toast .btn { color: #99c1f1; }
+.toast--leaving { animation: toast-out var(--dur) var(--ease) forwards; }
+
+/* ============================================================== dialogs */
+
+.dialog-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 22px;
+  background: var(--scrim);
+  overflow: auto;
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 100%);
+  max-height: 100%;
+  /* AdwDialog paints its sheet on the window background; the boxed groups
+     inside provide the card colour (sampled from the real screenshots). */
+  background: var(--window-bg);
+  border-radius: var(--r-xl);
+  box-shadow: var(--shadow-dialog);
+  overflow: hidden;
+  animation: dialog-in var(--dur-slow) var(--ease);
+}
+/* content_width values from gui.rs: 600, 640, 580, 540, 540, 640. */
+.dialog--preset { width: min(600px, 100%); height: min(700px, 100%); }
+.dialog--library { width: min(640px, 100%); height: min(720px, 100%); }
+.dialog--install { width: min(580px, 100%); height: min(640px, 100%); }
+.dialog--tune { width: min(540px, 100%); height: min(716px, 100%); }
+.dialog--gpu-presets { width: min(540px, 100%); height: min(520px, 100%); }
+.dialog--history { width: min(640px, 100%); height: min(560px, 100%); }
+.dialog--rename { width: min(420px, 100%); height: auto; }
+.dialog--save-gpu { width: min(420px, 100%); height: auto; }
+.dialog--save-gpu .dialog-body { padding: 12px 18px 18px; gap: 0; }
+.dialog--rename .dialog-body { padding: 12px 18px 18px; gap: 0; }
+.dialog--wide { width: min(640px, 100%); }
+.dialog--sm { width: min(440px, 100%); }
+
+/* AdwAboutDialog: one centred column, close control in the corner, no
+   header bar of its own. */
+.dialog--about { width: min(460px, 100%); position: relative; }
+.about-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  width: 30px;
+  height: 30px;
+}
+.about-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 34px 34px 26px;
+}
+.about-icon { width: 112px; height: 112px; margin-bottom: 14px; filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .28)); }
+.about-name { font-size: 26px; font-weight: 800; letter-spacing: -.02em; line-height: 1.15; }
+.about-version { margin-top: 2px; font-size: var(--fs-small); color: var(--muted); font-variant-numeric: tabular-nums; }
+.about-dev { margin-top: 1px; font-size: var(--fs-small); color: var(--muted); }
+.about-comments { margin-top: 16px; max-width: 34ch; font-size: var(--fs-small); line-height: 1.45; }
+.about-links { width: 100%; margin-top: 22px; text-align: left; }
+
+/* AdwDialog header: 47px tall, title + subtitle centred, no end buttons when
+   the footer already carries Cancel/Close. */
+.dialog-head {
+  min-height: var(--headerbar-h);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 5px 18px 4px;
+  text-align: center;
+  background: color-mix(in srgb, var(--fg) 4%, var(--window-bg));
+}
+.dialog-title { font-size: var(--fs-body); font-weight: 700; line-height: 1.3; }
+.dialog-sub { font-size: var(--fs-small); color: var(--muted); margin-top: 2px; }
+
+.dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  /* AdwPreferencesPage margin: 24 px top/sides. */
+  padding: 24px 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--trough) transparent;
+}
+/* AdwPreferencesPage inside a dialog uses a narrower reading column than the
+   main window; the real groups sit roughly 40px inside a 600px dialog. */
+.dialog-body .group-desc { padding-bottom: 16px; }
+.dialog--preset .dialog-body { padding-inline: 43px; }
+.dialog--library .dialog-body { padding-inline: 54px; }
+.dialog--install .dialog-body { padding-inline: 37px; gap: 18px; }
+.dialog--install .row,
+.dialog--install .entry-row { min-height: 52px; }
+/* Version keeps the page header rhythm; Installation's two-line description
+   sits closer to its card in the real dialog. */
+.dialog--install .group:nth-of-type(2) .group-desc { padding-bottom: 9px; }
+.dialog--tune .dialog-body { padding: 18px 28px 16px; gap: 22px; }
+.dialog--tune .group-desc { padding-bottom: 18px; }
+.dialog--tune .hint { padding-bottom: 6px; max-width: none; }
+.dialog--gpu-presets .dialog-body { padding-inline: 24px; }
+.dialog--history .dialog-body { padding: 12px; gap: 10px; }
+.dialog--history .row { min-height: 50px; }
+.dialog--history .row-main { margin-block: 4px; }
+.dialog--history .chart { flex: 0 1 300px; height: 300px; min-height: 220px; }
+.dialog-body::-webkit-scrollbar { width: 10px; }
+.dialog-body::-webkit-scrollbar-thumb {
+  background: var(--trough);
+  border-radius: var(--r-pill);
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+
+/* .trommel-dialog-footer: padding 10px 12px 12px, 8px gap, 1px top border. */
+.dialog-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: 10px 12px 12px;
+  background: var(--window-bg);
+  border-top: 1px solid var(--line);
+  flex: 0 0 auto;
+}
+.dialog-foot .spacer { flex: 1 1 auto; }
+.dialog-status { font-size: var(--fs-small); color: var(--muted); flex: 1 1 auto; min-width: 0; text-align: right; }
+
+/* GtkPopover menu: 8px contents padding, radius 15, 32px items, 9px radius,
+   no icons. Position is set by mock.js against the menu button. */
+.popover {
+  position: absolute;
+  z-index: 70;
+  min-width: 160px;
+  --tail-x: 50%;
+  display: flex;
+  flex-direction: column;
+  padding: 8px;
+  border-radius: var(--r-xl);
+  background: var(--popover-bg);
+  color: var(--fg);
+  box-shadow: var(--shadow-dialog);
+}
+/* GtkPopover's tail: a small diamond aimed at the button that opened it. */
+.popover::before {
+  content: "";
+  position: absolute;
+  top: -5px;
+  left: var(--tail-x);
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--popover-bg);
+  transform: translateX(-50%) rotate(45deg);
+}
+.popover[data-tail="bottom"]::before { top: auto; bottom: -5px; }
+.popover button {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--fg);
+  font-size: var(--fs-body);
+  text-align: left;
+  cursor: pointer;
+}
+.popover button:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+.popover button:active { background: color-mix(in srgb, currentColor 19%, transparent); }
+.popover .accel { margin-left: auto; padding-left: 24px; color: var(--muted); font-size: var(--fs-small); font-variant-numeric: tabular-nums; }
+.popover hr { width: 100%; height: 1px; margin: 6px 0; border: 0; background: var(--line); }
+
+/* GtkDropDown / AdwComboRow popover: a check mark on the selected item. */
+.popover--gpu-presets { min-width: 244px; }
+.popover--combo { z-index: 90; padding: 6px; }
+.popover--combo button { gap: 12px; padding: 0 10px; }
+.popover--combo .combo-check {
+  margin-left: auto;
+  width: 16px;
+  height: 16px;
+  color: var(--fg);
+  opacity: 0;
+}
+.popover--combo button[aria-selected="true"] .combo-check { opacity: 1; }
+
+/* A second AdwDialog presented over the first one (rename, delete, about). */
+.dialog-layer--top { z-index: 80; }
+/* The parent dialog under an alert: the alert layer paints the only scrim. */
+.dialog-layer--ghost { z-index: 55; background: transparent; }
+
+.section-title { font-size: var(--fs-body); font-weight: 700; margin-bottom: 6px; }
+.section-desc { font-size: var(--fs-small); color: var(--muted); margin-bottom: 8px; max-width: 60ch; }
+
+/* alerts — AdwMessageDialog: radius 18, 24px padding, 44px responses */
+
+.alert {
+  width: min(520px, 100%);
+  background: var(--dialog-bg);
+  border-radius: var(--r-alert);
+  box-shadow: var(--shadow-dialog);
+  padding: 24px 24px 12px;
+  animation: dialog-in var(--dur-slow) var(--ease);
+}
+.alert-title { font-size: var(--fs-body); font-weight: 700; text-align: center; }
+.alert-body { font-size: var(--fs-small); color: var(--muted); margin-top: 8px; text-align: center; line-height: 1.45; }
+.alert-actions { display: flex; justify-content: flex-end; gap: var(--s3); padding: 21px 0 12px; flex-wrap: wrap; }
+/* AdwAlertDialog gives every response an equal share of the action area. */
+.alert-actions:not(.alert-actions--stack) .btn { flex: 1 1 0; }
+.alert-actions .btn { height: 44px; padding: 0 20px; border-radius: 12px; }
+.alert-actions--stack { flex-direction: column; align-items: stretch; gap: 12px; }
+.alert-actions--stack .btn { flex: none; }
+
+/* ================================================================ misc */
+
+.caption {
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+/* .trommel-hero-caption is 0.7em in the app, used by the hero and each card. */
+.hero > .hero-top .caption,
+.gpu-hash .caption {
+  font-size: var(--fs-micro);
+  line-height: 1.2;
+}
+.dim { color: var(--muted); }
+.num { font-variant-numeric: tabular-nums; }
+.accent { color: var(--accent-text); }
+.success { color: var(--success); }
+.warning { color: var(--warning); }
+.error { color: var(--error); }
+.nowrap { white-space: nowrap; }
+.is-hidden { display: none !important; }
+.mono { font-family: var(--font-mono); }
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 28px 16px;
+  text-align: center;
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+
+.kv { display: flex; align-items: baseline; gap: var(--s2); font-size: var(--fs-small); }
+.kv .k { color: var(--muted); }
+.kv .v { font-variant-numeric: tabular-nums; font-weight: 600; }
+
+.link { color: var(--accent-text); font-weight: 600; }
+.link:hover { text-decoration: underline; }
+
+.progress { height: 6px; border-radius: var(--r-pill); background: var(--trough); overflow: hidden; }
+.progress > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width 240ms linear; }
+
+/* The scrim dims the page; the widgets stay in place (AdwDialog does not
+   erase the backdrop). */
+
+/* =============================================================== chart */
+
+.chart { height: 220px; margin: 6px 0 8px; }
+.chart svg { width: 100%; height: 100%; color: var(--accent); }
+.chart-caption { font-size: var(--fs-small); color: var(--muted); }
+.chart-caption .num { color: var(--fg); }
+
+/* ============================================================ map page */
+
+.map {
+  height: calc(100dvh - 36px);
+  overflow-y: auto;
+  color: var(--studio-fg);
+  background: var(--studio-bg);
+}
+.map-inner { max-width: 1120px; margin: 0 auto; padding: 36px 24px 72px; }
+.map-kicker {
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--studio-accent);
+}
+.map-title { font-size: 34px; font-weight: 700; letter-spacing: -.02em; margin-top: 8px; }
+.map-lead { font-size: var(--fs-body); color: var(--studio-muted); margin-top: 8px; max-width: 68ch; line-height: 1.55; }
+.map-section { margin-top: 40px; }
+.map-section h2 {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--studio-muted);
+  margin-bottom: 14px;
+}
+.map-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+.map-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--studio-line);
+  background: var(--studio-panel);
+  transition: border-color var(--dur) var(--ease), transform var(--dur) var(--ease), background var(--dur) var(--ease);
+}
+.map-card:hover { border-color: var(--studio-accent); transform: translateY(-2px); background: #22252c; }
+.map-card .n { font-family: var(--font-mono); font-size: var(--fs-micro); color: var(--studio-muted); }
+.map-card .t { font-size: 15px; font-weight: 600; }
+.map-card .d { font-size: var(--fs-small); color: var(--studio-muted); line-height: 1.5; }
+.map-card .go { margin-top: 8px; font-size: var(--fs-small); font-weight: 600; color: var(--studio-accent); }
+.map-card--rec { border-color: color-mix(in srgb, var(--studio-accent) 45%, transparent); }
+.map-rec {
+  display: inline-flex;
+  vertical-align: 1px;
+  margin-left: 6px;
+  height: 18px;
+  padding: 0 7px;
+  align-items: center;
+  border-radius: 999px;
+  background: rgba(87, 227, 137, .12);
+  border: 1px solid rgba(87, 227, 137, .3);
+  color: #9af0b8;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+.map-note {
+  max-width: 72ch;
+  margin: -4px 0 14px;
+  color: var(--studio-muted);
+  font-size: var(--fs-small);
+  line-height: 1.55;
+}
+.map-section--concepts { padding-top: 24px; border-top: 1px solid var(--studio-line); }
+.map-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px 32px; }
+.map-list h3 { font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+.map-list p { font-size: var(--fs-small); color: var(--studio-muted); line-height: 1.55; }
+.map-list code {
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  color: var(--studio-fg);
+  background: rgba(255, 255, 255, .07);
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+
+/* ============================================================ animations */
+
+@keyframes toast-in { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes toast-out { to { opacity: 0; transform: translateY(6px); } }
+@keyframes dialog-in { from { opacity: 0; transform: scale(.97) translateY(6px); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
+}
+
+/* =========================================================== responsive */
+
+@media (max-width: 900px) {
+  .switcher a { padding: 0 9px; font-size: 13px; }
+  .switcher a svg { display: none; }
+}
+
+@media (max-width: 860px) {
+  .window.has-dialog .headerbar-center,
+  .window.has-dialog .switcher-bar { visibility: hidden; }
+  .switcher--top { display: none; }
+  .headerbar-title { display: block; }
+  .switcher-bar { display: flex; }
+  .headerbar { grid-template-columns: auto 1fr auto; }
+  .headerbar .headerbar-title { justify-self: start; padding-left: 6px; }
+  .prefs { padding-inline: 12px; }
+}
+
+@media (max-width: 720px) {
+  .studio-tag { display: none; }
+}
+
+@media (max-width: 640px) {
+  .stage { padding: 0; }
+  .window { border-radius: 0; box-shadow: none; }
+  .studio { gap: var(--s2); padding: 0 var(--s2); justify-content: space-between; }
+  .studio-field > span { display: none; }
+  .studio-btn--map span { display: none; }
+  .dashboard { padding: 14px 12px 28px; gap: var(--s4); }
+  .hero { padding: 14px 14px 12px; }
+  .hero-value { font-size: 32px; }
+  .hero-foot .btn { flex: 1 1 auto; }
+  .dialog-layer { padding: 10px; }
+  .dialog--preset .dialog-body,
+  .dialog--library .dialog-body,
+  .dialog--install .dialog-body,
+  .dialog--tune .dialog-body,
+  .dialog--gpu-presets .dialog-body,
+  .dialog--history .dialog-body { padding-inline: 12px; }
+  .prefs { padding-inline: 10px; }
+  .bubbles { gap: 5px; }
+}
+
+@media (max-width: 460px) {
+  .studio-btn--map, .studio-btn--ghost { display: none; }
+  #studio-theme-label { display: none; }
+  .studio select { max-width: 152px; padding-left: 8px; }
+  .studio-btn { padding: 0 9px; }
+}

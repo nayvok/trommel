@@ -5,7 +5,7 @@ daemon `trommeld` owns the applied configuration, the miner process and the GPU
 snapshot; the GTK app and the CLI are clients.
 
 This directory documents the current `main`. The latest published release is
-**0.8.2**; `main` also contains the unreleased B6/B7 work described in the
+**0.8.2**; `main` also contains the unreleased B6/B7/B8 work described in the
 changelog and the roadmap. If a document and the source disagree, the source is
 right — fix the document in the same change that fixes the code.
 
@@ -37,6 +37,7 @@ other documents, including this index, are English.
 | [roadmap.md](roadmap.md) | What shipped, what is implemented on `main` and what is next | A release ships or a block lands |
 | [decisions.md](decisions.md) | Why an architectural decision was made | Never rewritten; append a new ADR |
 | [schema/](schema/) | JSON schemas for config, presets and status | A schema changes |
+| [design/README.md](../design/README.md) | The clickable design-studio prototype of every GUI surface, its mock runtime and the port-to-code map; concept A is now implemented, 02/03 are historical | A surface is prototyped, approved or retired |
 
 Historical documents: [CHANGELOG](../CHANGELOG.md) and
 [decisions.md](decisions.md). Both are append-only; add an entry instead of

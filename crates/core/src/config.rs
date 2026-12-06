@@ -156,8 +156,6 @@ pub struct Preset {
     /// Pool endpoint is the only source of truth; no catalogue id is stored.
     pub pool_url: String,
     pub pool_fee_pct: f64,
-    /// Optional documented JSON account endpoint with a `{wallet}` placeholder.
-    pub pool_api_url: String,
     pub wallet: String,
     pub worker: String,
     /// GPU participation and tuning are owned by this preset.
@@ -206,7 +204,6 @@ impl Preset {
             miner_version: version,
             pool_url: String::new(),
             pool_fee_pct: 0.0,
-            pool_api_url: String::new(),
             wallet: String::new(),
             worker: String::new(),
             gpu: GpuProfile::default(),
@@ -936,7 +933,6 @@ impl Config {
                 miner_version: legacy.miner_version,
                 pool_url: legacy.pool_url,
                 pool_fee_pct: legacy.pool_fee_pct,
-                pool_api_url: String::new(),
                 wallet: legacy.wallet,
                 worker: legacy.worker,
                 gpu: profile,
@@ -1204,6 +1200,19 @@ mod tests {
         let cfg = serde_json::from_str::<Config>(r#"{"schema_version":4}"#).unwrap();
         assert!(cfg.behavior.restore_stock_on_stop);
         assert!(Behavior::default().restore_stock_on_stop);
+    }
+
+    #[test]
+    fn an_older_config_may_still_carry_pool_api_url() {
+        // The pool account API was removed; a file written by an older build
+        // must still load, and the next save drops the stale key.
+        let cfg: Config = serde_json::from_str(
+            r#"{"schema_version":4,"presets":{"p":{"id":"p","pool_api_url":"https://example.org/{wallet}"}}}"#,
+        )
+        .unwrap();
+        assert!(cfg.presets.contains_key("p"));
+        let json = serde_json::to_string(&cfg).unwrap();
+        assert!(!json.contains("pool_api_url"), "{json}");
     }
 
     #[test]

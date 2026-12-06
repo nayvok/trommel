@@ -29,7 +29,6 @@
     "miner_version": {"type": "string"},
     "pool_url": {"type": "string"},
     "pool_fee_pct": {"type": "number", "minimum": 0, "maximum": 100},
-    "pool_api_url": {"type": "string"},
     "wallet": {"type": "string"},
     "worker": {"type": "string"},
     "gpu": {"$ref": "#/$defs/gpuProfile"},

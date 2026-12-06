@@ -34,7 +34,7 @@ step "Build"
 
 step "Prepare private rig"
 rm -rf "$WORK"
-mkdir -p "$WORK/bin" "$WORK/config/trommel" "$WORK/state/trommel" "$WORK/data" "$WORK/cache"
+mkdir -p "$WORK/bin" "$WORK/config/trommel" "$WORK/state/trommel" "$WORK/data" "$WORK/cache" "$WORK/update"
 
 cat > "$WORK/gpu-state.json" <<'JSON'
 {
@@ -157,6 +157,10 @@ export XDG_CONFIG_HOME="$WORK/config"
 export XDG_STATE_HOME="$WORK/state"
 export XDG_DATA_HOME="$WORK/data"
 export XDG_CACHE_HOME="$WORK/cache"
+cat > "$WORK/update/SHA256SUMS" <<'EOF'
+0000000000000000000000000000000000000000000000000000000000000000  trommel_99.0.0_amd64.deb
+EOF
+export TROMMEL_UPDATE_MANIFEST="$WORK/update/SHA256SUMS"
 export TROMMEL_OC_HELPER="$WORK/bin/oc-helper"
 export TROMMEL_NO_EXTERNAL_SCAN=1
 export TROMMEL_NO_TRAY=1
@@ -193,11 +197,12 @@ start_gui() {
     GUI_PID=""
     rm -f "$WORK/gui.pid"
     (
-        unset TROMMEL_OPEN_PRESET TROMMEL_OPEN_TUNE TROMMEL_OPEN_INSTALL TROMMEL_SCREENSHOT
+        unset TROMMEL_OPEN_PRESET TROMMEL_OPEN_TUNE TROMMEL_OPEN_INSTALL TROMMEL_OPEN_SETTINGS TROMMEL_SCREENSHOT
         case "$phase" in
             editor) export TROMMEL_OPEN_PRESET=1 ;;
             tune) export TROMMEL_OPEN_TUNE=1 ;;
             install) export TROMMEL_OPEN_INSTALL=1 ;;
+            settings) export TROMMEL_OPEN_SETTINGS=1 ;;
         esac
         # setsid may fork on some runners, so the child writes its own PID
         # instead of trusting the shell's `$!`.
@@ -229,9 +234,11 @@ stop_gui() {
 
 run_phase() {
     local phase="$1" attempt rc=1 attempts=2
-    # The main phase changes daemon state (wallet, mining), so it cannot be
-    # replayed against the same rig; the remaining phases are read-mostly.
-    [ "$phase" = main ] && attempts=1
+    # These phases change daemon state (wallet, mining, simple mode), so they
+    # cannot be replayed against the same rig.
+    if [ "$phase" = main ] || [ "$phase" = settings ]; then
+        attempts=1
+    fi
     # AT-SPI exposes an AdwDialog before its page is mapped; on a loaded VM the
     # first attempt can see only the header. A fresh GUI makes the phase
     # deterministic without weakening any of its checks.
@@ -249,7 +256,7 @@ run_phase() {
     sleep 1
 }
 
-step "Main window: quick setup, start/stop, pages, settings"
+step "Main window: quick setup, start/stop, preset switcher, library"
 run_phase main
 
 step "Preset editor"
@@ -296,6 +303,12 @@ if "$BIN/trommel" start >/dev/null 2>&1; then
 else
     fail "could not start mining for the GUI crash check"
 fi
+
+step "Settings dialog"
+run_phase settings
+
+step "Updates group"
+run_phase updates
 
 step "Miner install dialog"
 run_phase install

@@ -29,9 +29,13 @@ public wallet address is not a secret but can be redacted.
 - The D-Bus service is a same-user interface: any process running as the user can
   call `GetConfig` and read the wallet. Do not expose it on the system bus or a
   socket.
-- There is no telemetry, analytics, update check or account. The daemon calls
-  the PearlHash account API for the configured wallet and the miner's local API
-  on `127.0.0.1`.
+- There is no telemetry, analytics or account. Network access is limited to
+  explicit miner downloads, the miner's local API on `127.0.0.1`, and an
+  application update check only when the user asks for it (**Check for
+  updates…** or `trommel update`). The check is HTTPS, reads the release's
+  `SHA256SUMS`, downloads the versioned `.deb` into the XDG cache and verifies
+  it; Trommel never installs or runs the package, and the daemon never checks
+  for updates. Trommel does not query a pool account API.
 
 The full boundary table, helper contract, download rules and known limitations
 are in [docs/architecture.md](docs/architecture.md#security-model).

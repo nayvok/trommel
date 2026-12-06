@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="dsh-design" content="web">
+  <title>Trommel · Редактор пресета</title>
+  <script src="assets/early.js"></script>
+  <link rel="stylesheet" href="assets/tokens.css">
+  <link rel="stylesheet" href="assets/adw.css">
+</head>
+<body data-screen="presets" data-active="presets">
+  <div class="studio" data-slot="studio"></div>
+
+  <div class="stage">
+    <div class="window">
+      <header class="headerbar" data-slot="headerbar"></header>
+      <main class="view" data-slot="view"></main>
+      <nav class="switcher-bar" data-slot="bar"></nav>
+      <div class="toasts" data-slot="toasts"></div>
+
+      <div class="dialog-layer">
+        <section class="dialog dialog--preset" role="dialog" aria-modal="true" aria-labelledby="dlg-title">
+          <header class="dialog-head">
+            <h1 class="dialog-title" id="dlg-title">Pearl · WildRig</h1>
+            <p class="dialog-sub">Пресет</p>
+          </header>
+
+          <div class="dialog-body">
+            <section class="group">
+              <h2 class="group-title">Пресет</h2>
+              <div class="boxed">
+                <div class="entry-row">
+                  <label for="preset-name">Название</label>
+                  <input id="preset-name" value="Pearl · WildRig">
+                </div>
+                <div class="row">
+                  <div class="row-main">
+                    <div class="row-title">Сводка</div>
+                    <div class="row-sub">PRL · Pearl · WildRig Multi 0.51.8 · 2/2 карт · настроено</div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section class="group">
+              <h2 class="group-title">Монета и пул</h2>
+              <div class="boxed">
+                <div class="row">
+                  <div class="row-main"><div class="row-title">Монета</div></div>
+                  <div class="row-suffix"><button class="combo" data-combo="coin"
+                    data-options="PRL · Pearl|RVN · Ravencoin|NEXA · Nexa|ZIL · Zilliqa|XEL · Xelis">PRL · Pearl<span data-icon="chevronDown"></span></button></div>
+                </div>
+                <div class="row">
+                  <div class="row-main">
+                    <div class="row-title">Алгоритм</div>
+                    <div class="row-sub">pearlhash · подставляется автоматически для известной монеты</div>
+                  </div>
+                </div>
+                <div class="entry-row">
+                  <label for="pool-addr">Адрес пула</label>
+                  <input id="pool-addr" value="pool.pearlhash.xyz:9000">
+                </div>
+                <div class="row">
+                  <div class="row-main">
+                    <div class="row-title">Комиссия пула</div>
+                    <div class="row-sub">Для расчёта effective; реальную ставку задаёт пул</div>
+                  </div>
+                  <div class="row-suffix">
+                    <div class="spin">
+                      <span class="spin-val">1</span>
+                      <button class="step" data-step="-1" aria-label="Уменьшить">−</button>
+                      <button class="step" data-step="1" aria-label="Увеличить">+</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="row">
+                  <div class="row-main">
+                    <div class="row-title">Известный пул: PearlHash</div>
+                    <div class="row-sub">предлагаемая комиссия 1.00%</div>
+                  </div>
+                  <div class="row-suffix"><button class="btn btn--pill" data-action="pool-fee">Взять комиссию</button></div>
+                </div>
+              </div>
+            </section>
+
+            <section class="group">
+              <h2 class="group-title">Кошелёк</h2>
+              <div class="boxed">
+                <div class="entry-row">
+                  <label for="wallet">Кошелёк</label>
+                  <input id="wallet" value="prl1test0k4m2qr7vn3sd8e" spellcheck="false">
+                </div>
+                <div class="entry-row">
+                  <label for="worker">Воркер</label>
+                  <input id="worker" value="rig-01">
+                </div>
+              </div>
+            </section>
+
+            <section class="group">
+              <h2 class="group-title">Майнер</h2>
+              <div class="boxed">
+                <div class="row">
+                  <div class="row-main"><div class="row-title">Майнер</div></div>
+                  <div class="row-suffix"><button class="combo" data-combo="miner"
+                    data-options="WildRig Multi|OneZeroMiner|SRBMiner-MULTI">WildRig Multi<span data-icon="chevronDown"></span></button></div>
+                </div>
+                <div class="row">
+                  <div class="row-main"><div class="row-title">Версия</div></div>
+                  <div class="row-suffix">
+                    <button class="combo" data-combo="version" data-options="0.51.8|0.51.7">0.51.8<span data-icon="chevronDown"></span></button>
+                    <a class="btn btn--pill" href="06-miner-install.html">Установить…</a>
+                  </div>
+                </div>
+                <div class="row">
+                  <div class="row-main">
+                    <div class="row-title">Описание</div>
+                    <div class="row-sub">Быстрый NVIDIA-майнер с 0% dev fee на PearlHash.</div>
+                  </div>
+                </div>
+                <div class="row">
+                  <div class="row-main">
+                    <div class="row-title">Комиссия</div>
+                    <div class="row-sub">майнер 0.00% · пул 1.00% · итого 1.00%</div>
+                  </div>
+                </div>
+                <div class="row">
+                  <div class="row-main">
+                    <div class="row-title">Установка</div>
+                    <div class="row-sub mono">~/.local/share/trommel/miners/wildrig-multi/0.51.8/wildrig-multi</div>
+                  </div>
+                  <div class="row-suffix">
+                    <span class="chip chip--success">проверено</span>
+                    <a class="btn btn--pill" href="05-miner-library.html">Библиотека…</a>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section class="group">
+              <h2 class="group-title">GPU</h2>
+              <p class="group-desc">Карты, питание и частоты принадлежат этому пресету. Настраивайте их на дашборде; значения применяются вместе с сессией.</p>
+              <div class="boxed">
+                <div class="row">
+                  <div class="row-main">
+                    <div class="row-title">Настройки GPU</div>
+                    <div class="row-sub">2/2 карт · настроено</div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section class="group">
+              <h2 class="group-title">Дополнительно</h2>
+              <p class="group-desc">Необязательный порт API и аргументы майнера. Простой режим скрывает эту группу.</p>
+              <div class="boxed">
+                <div class="row">
+                  <div class="row-main">
+                    <div class="row-title">Переопределение комиссии майнера</div>
+                    <div class="row-sub">Редактируется только если майнер это поддерживает</div>
+                  </div>
+                  <div class="row-suffix">
+                    <div class="spin">
+                      <span class="spin-val">0 %</span>
+                      <button class="step" data-step="-1" aria-label="Уменьшить">−</button>
+                      <button class="step" data-step="1" aria-label="Увеличить">+</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="row">
+                  <div class="row-main">
+                    <div class="row-title">Порт API майнера</div>
+                    <div class="row-sub">0 = значение из каталога; используется для хешрейта и шаров</div>
+                  </div>
+                  <div class="row-suffix">
+                    <div class="spin">
+                      <span class="spin-val">14029</span>
+                      <button class="step" data-step="-1" aria-label="Уменьшить">−</button>
+                      <button class="step" data-step="1" aria-label="Увеличить">+</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="entry-row">
+                  <label for="args">Доп. аргументы</label>
+                  <input id="args" value="" spellcheck="false">
+                </div>
+              </div>
+            </section>
+
+            <section class="group">
+              <div class="editor-actions">
+                <button class="btn btn--pill" data-action="duplicate-preset">Дублировать</button>
+                <a class="btn btn--pill btn--destructive" href="11-delete-preset.html">Удалить…</a>
+              </div>
+            </section>
+          </div>
+
+          <footer class="dialog-foot">
+            <a class="btn" href="02-presets.html">Отмена</a>
+            <div class="spacer"></div>
+            <button class="btn btn--suggested" data-action="apply">Сохранить</button>
+          </footer>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script src="assets/mock.js"></script>
+  <script>
+    Mock.boot({ screen: 'presets', active: 'presets' });
+    // «Новый пресет» opens the same editor in its empty first-run state; the
+    // map links to the filled editor, so the query keeps one surface.
+    (function () {
+      if (!/[?&]new=1/.test(location.search)) return;
+      var name = document.getElementById('preset-name');
+      if (name) {
+        name.value = 'Новый пресет';
+        name.focus();
+      }
+      var title = document.getElementById('dlg-title');
+      if (title) title.textContent = 'Новый пресет';
+      var wallet = document.getElementById('wallet');
+      if (wallet) wallet.value = '';
+      var summary = document.querySelector('.dialog--preset .row .row-sub');
+      if (summary) summary.textContent = 'PRL · Pearl · WildRig Multi 0.51.8 · 0/2 карт · сток';
+    })();
+  </script>
+</body>
+</html>

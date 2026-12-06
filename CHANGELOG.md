@@ -5,6 +5,78 @@ Changelog; versions use SemVer.
 
 ## [Unreleased]
 
+### Added — explicit application updates
+
+- **Check for updates on request.** The app menu's **Check for updates…** and
+  `trommel update` read the latest GitHub release's `SHA256SUMS`, compare the
+  published version with `VERSION` and report `up_to_date`, `available` or
+  `unsupported`. There is no timer, no startup check and no request from the
+  daemon; GitHub sees the app version in the User-Agent and the user's IP.
+- **Verified download, never an installer.** **Download .deb** / `--download`
+  reads the versioned `trommel_<version>_amd64.deb` into
+  `~/.cache/trommel/updates/`, checks its SHA-256 against the release manifest
+  and the `.deb` archive header, then stops. The GUI shows the verified path and
+  copies `sudo apt install '<path>'`; the app never installs or runs it.
+- **Settings and CLI surface.** The Settings dialog has an **Updates** group
+  with the current version, the check result, **Download .deb**, **Release
+  notes**, **Copy command** and **Open folder**. `trommel update --json`
+  exposes `status`, `current`, `latest`, `release_url`, the versioned asset and
+  its digest, and `download_path`; `--download` writes the verified file.
+- **No model changes.** No config field, schema version, D-Bus method, status
+  field or daemon behavior changed. Only `amd64` packages are released; other
+  architectures get an explicit `unsupported` result. The digest is a
+  corruption/integrity check against the GitHub release, not a release
+  signature.
+
+### Removed — pool balance and the pool account API
+
+- **No pool balance.** The dashboard's **Pool balance** row, its paid/immature
+  subtitle and its worker/min-payout tooltip are gone. **Pool and shares** now
+  shows the shares and the configured pool (name, endpoint, fee) only. The CLI
+  `status` line names that endpoint instead of a balance.
+- **The pool account API is cut, not hidden.** The daemon no longer queries a
+  pool for account data: the PearlHash/generic parser, the 60 s cache with
+  backoff, `Status.pool`/`pool_error`, the **Pool API URL** preset field
+  (`pool_api_url`) and the catalogue's `api_kind`/`api_url`/`min_payout` are
+  removed. `trommel bench` no longer records `pool_hps`. A config written by an
+  older build still loads and drops the stale key on the next save.
+- **Versions stay put.** `CONTRACT_VERSION` remains 5 and `SCHEMA_VERSION`
+  remains 4 because both are unreleased on `main`; the removal is documented in
+  [ADR 0012](docs/decisions.md#adr-0012).
+
+### Fixed — compact menu popovers
+
+- **The application menu now uses the GNOME menu rhythm.** The custom popovers
+  no longer add a second 6 px inset inside `GtkPopover`: rows are 32 px with
+  12 px side padding and a regular weight, and separators get 6 px above and
+  below instead of sitting flush against the items. The preset switcher and the
+  GPU-presets popover use the same classes; the design mock is the reference.
+
+### Changed — one-screen navigation (concept A)
+
+- **No tabs, one dashboard.** The `AdwViewSwitcherTitle`/`AdwViewSwitcherBar`,
+  the Presets page and the Settings page are gone. The header is refresh, the
+  `Trommel` title and the application menu, with the platform window controls.
+- **Settings is a dialog.** `Ctrl+,` or **Settings** in the app menu opens an
+  `AdwDialog` with the Behavior, Reliability, GPU and Actions groups. A search
+  toggle filters rows (all query words, case-insensitive) and clearing it
+  restores dependent rows. **Save and apply** closes it; X/Esc keeps the draft
+  and the unsaved-changes banner.
+- **Presets are a switcher.** The Rig row's **Switch preset** popover lists every
+  preset with the active check and offers **New preset…**, **Edit preset…** and
+  **Miner library…**. Selecting a preset uses the existing apply/restart/stop
+  flow; Cancel restores the previous one. A fresh install shows **Create preset**
+  and reaches the library from the app menu, which also keeps a global
+  **Miner library…** entry.
+- **GNOME components, not HTML mimicry.** The app menu and preset switcher are custom
+  flat-button popovers with explicit accessible labels, the Settings dialog uses
+  `AdwDialog`/`AdwPreferencesPage`/`GtkSearchEntry`, and feedback opened from
+  Settings is parented to it (including its own toast overlay).
+- **Docs and verification.** The UI smoke now covers the preset switcher, the
+  settings dialog and its search; the first-run smoke reaches the library from
+  the app menu. The retired `presets-en-dark.png` was removed and the dashboard
+  and settings screenshots were regenerated.
+
 ### Added — daemon-owned local history
 
 - **One sample per minute, kept for about a week.** `trommeld` appends a JSONL

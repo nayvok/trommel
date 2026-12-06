@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="dsh-design" content="web">
+  <title>Trommel · Установка майнера</title>
+  <script src="assets/early.js"></script>
+  <link rel="stylesheet" href="assets/tokens.css">
+  <link rel="stylesheet" href="assets/adw.css">
+</head>
+<body data-screen="presets" data-active="presets">
+  <div class="studio" data-slot="studio"></div>
+
+  <div class="stage">
+    <div class="window">
+      <header class="headerbar" data-slot="headerbar"></header>
+      <main class="view" data-slot="view"></main>
+      <nav class="switcher-bar" data-slot="bar"></nav>
+      <div class="toasts" data-slot="toasts"></div>
+
+      <div class="dialog-layer">
+        <section class="dialog dialog--install" role="dialog" aria-modal="true" aria-labelledby="dlg-title">
+          <header class="dialog-head">
+            <h1 class="dialog-title" id="dlg-title">WildRig Multi</h1>
+            <p class="dialog-sub">Установка майнера</p>
+          </header>
+
+          <div class="dialog-body">
+            <section class="group">
+              <h2 class="group-title">Версия</h2>
+              <p class="group-desc">Выберите сборку из каталога или введите название скачанной вручную.</p>
+              <div class="boxed">
+                <div class="row">
+                  <div class="row-main">
+                    <div class="row-title">Версия из каталога</div>
+                    <div class="row-sub">Подставляет ссылку и SHA-256</div>
+                  </div>
+                  <div class="row-suffix"><button class="combo" data-combo="version" data-options="0.51.8|0.51.7">0.51.8<span data-icon="chevronDown"></span></button></div>
+                </div>
+                <div class="entry-row">
+                  <label for="ver">Название версии</label>
+                  <input id="ver" value="0.51.8" spellcheck="false">
+                </div>
+              </div>
+            </section>
+
+            <section class="group">
+              <h2 class="group-title">Установка</h2>
+              <p class="group-desc">Одна установка служит всем пресетам. Только HTTPS; SHA-256 сверяется, если он указан в каталоге.</p>
+              <div class="boxed">
+                <div class="row">
+                  <div class="row-main"><div class="row-title">Состояние</div></div>
+                  <div class="row-suffix"><span class="warning" style="font-size:var(--fs-small);font-weight:600">не установлен</span></div>
+                </div>
+                <div class="row row--link" role="button" tabindex="0" data-action="import-binary">
+                  <div class="row-main">
+                    <div class="row-title">Импортировать бинарник</div>
+                    <div class="row-sub">Установить бинарник с диска</div>
+                  </div>
+                  <div class="row-suffix"><span class="row-prefix" data-icon="folder"></span></div>
+                </div>
+                <div class="row row--link" role="button" tabindex="0" data-action="open-release">
+                  <div class="row-main">
+                    <div class="row-title">Страница релиза</div>
+                    <div class="row-sub mono">https://github.com/andru-kun/wildrig-multi/releases</div>
+                  </div>
+                  <div class="row-suffix"><span class="row-prefix" data-icon="web"></span></div>
+                </div>
+                <details class="expander">
+                  <summary>
+                    <div class="row-main">
+                      <div class="row-title">Источник загрузки</div>
+                      <div class="row-sub mono">github.com/andru-kun/wildrig-multi/releases/…/0.51.8</div>
+                    </div>
+                    <div class="row-suffix"><span class="chev" data-icon="chevronDown"></span></div>
+                  </summary>
+                  <div class="expander-body">
+                    <div class="entry-row">
+                      <label for="url">URL</label>
+                      <input id="url" value="https://github.com/andru-kun/wildrig-multi/releases/download/0.51.8/wildrig-multi-linux-0.51.8.tar.gz" spellcheck="false">
+                    </div>
+                    <div class="entry-row">
+                      <label for="sha">SHA-256</label>
+                      <input id="sha" value="" spellcheck="false">
+                    </div>
+                    <div class="entry-row">
+                      <label for="archive">Архив</label>
+                      <input id="archive" value="tar.gz" spellcheck="false">
+                    </div>
+                    <div class="entry-row">
+                      <label for="bin">Бинарник</label>
+                      <input id="bin" value="wildrig-multi" spellcheck="false">
+                    </div>
+                  </div>
+                </details>
+              </div>
+            </section>
+          </div>
+
+          <footer class="dialog-foot">
+            <a class="btn" href="05-miner-library.html">Отмена</a>
+            <span class="dialog-status" data-status></span>
+            <button class="btn btn--suggested" data-action="install">Установить</button>
+          </footer>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script src="assets/mock.js"></script>
+  <script>Mock.boot({ screen: 'presets', active: 'presets' });</script>
+</body>
+</html>

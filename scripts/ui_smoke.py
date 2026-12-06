@@ -246,7 +246,11 @@ class UI:
 
     def set_text(self, name: str, value: str, frame=None) -> bool:
         root = frame if frame is not None else self.app()
+        # GtkSearchEntry exposes the "entry" role while AdwEntryRow exposes
+        # "text"; both are real editable fields.
         node = self.find(root, "text", name)
+        if node is None:
+            node = self.find(root, "entry", name)
         if node is None:
             self.fail(f"text field {name!r}: not found")
             return False
@@ -260,9 +264,24 @@ class UI:
             self.fail(f"text field {name!r}: {exc}")
             return False
 
-    def tab(self, name: str) -> bool:
-        node = self.find(self.app(), "page tab", name)
-        return self.click(node, f"tab {name!r}")
+    def menu_item(self, name: str):
+        """Find an application-menu item across the roles AT-SPI may expose."""
+        for role in ("menu item", "button", "push button"):
+            for node in self.find_all(self.app(), role, name, contains=True):
+                try:
+                    if node.get_n_actions() > 0:
+                        return node
+                except Exception:
+                    pass
+        return None
+
+    def menu_button(self):
+        """GtkMenuButton exposes a wrapper plus an actionable toggle button."""
+        for role in ("toggle button", "button"):
+            node = self.actionable(self.app(), role, "Menu")
+            if node is not None:
+                return node
+        return None
 
     def alert(self, heading: str):
         app = self.app()
@@ -287,7 +306,8 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--pid", type=int, required=True)
     parser.add_argument(
-        "--phase", choices=("main", "editor", "tune", "install", "first-run")
+        "--phase",
+        choices=("main", "editor", "tune", "install", "settings", "updates", "first-run"),
     )
     args = parser.parse_args()
     ui = UI(args.pid)
@@ -304,6 +324,10 @@ def main() -> int:
         phase_tune(ui)
     elif args.phase == "install":
         phase_install(ui)
+    elif args.phase == "settings":
+        phase_settings(ui)
+    elif args.phase == "updates":
+        phase_updates(ui)
     elif args.phase == "first-run":
         phase_first_run(ui)
 
@@ -317,9 +341,12 @@ def phase_main(ui: UI) -> None:
     if frame is None:
         return
 
-    # Navigation surfaces.
+    # Concept A: one screen, no page tabs. Settings is in the app menu and
+    # presets live in the Rig row's switcher.
     for name in ("Dashboard", "Presets", "Settings"):
-        ui.check(ui.find(frame, "page tab", name) is not None, f"page tab {name}")
+        ui.check(ui.find(frame, "page tab", name) is None, f"no page tab {name}")
+    ui.check(ui.find(frame, "label", "Trommel") is not None, "header shows app title")
+    ui.check(ui.find(frame, "button", "Menu") is not None, "app menu button")
     ui.check(ui.find(frame, "button", "Refresh") is not None, "Refresh button")
     ui.check(ui.find(frame, "button", "Start") is not None, "Start button")
     ui.check(
@@ -373,37 +400,46 @@ def phase_main(ui: UI) -> None:
                 "Stop returns to Start",
             )
 
-    # Pages and a Settings toggle.
-    ui.tab("Presets")
-    ui.check(
-        ui.wait(
-            lambda: ui.find(ui.app(), "list item", "Pearl WildRig"),
+    # Preset switcher in the Rig row: list, active check and the editor and
+    # library actions live here after the Presets page was removed.
+    switch_button = ui.wait(
+        lambda: ui.find(frame, "button", "Switch preset"),
+        5.0,
+        "preset switcher",
+    )
+    ui.check(switch_button is not None, "dashboard shows Switch preset")
+    if switch_button is not None:
+        ui.click(switch_button, "open preset switcher")
+        row = ui.wait(
+            lambda: ui.find(ui.app(), "button", "Pearl WildRig", contains=True),
             5.0,
-            "preset row",
+            "preset row in switcher",
         )
-        is not None,
-        "Presets page lists the preset",
-    )
-    chevron = ui.wait(
-        lambda: ui.find(ui.app(), "button", "Open the preset editor"),
-        5.0,
-        "preset chevron",
-    )
-    if ui.click(chevron, "preset chevron"):
-        editor = ui.wait(
-            lambda: ui.find_frame("Preset", timeout=1.0), 5.0, "preset editor from chevron"
-        )
-        ui.check(editor is not None, "preset chevron opens the editor")
-        if editor is not None:
-            ui.click_button("Cancel", editor, "chevron editor Cancel")
+        ui.check(row is not None, "preset switcher lists the preset")
+        for name in ("New preset", "Edit preset", "Miner library"):
+            ui.check(
+                ui.find(ui.app(), "button", name, contains=True) is not None,
+                f"preset switcher has {name}",
+            )
+        edit = ui.find(ui.app(), "button", "Edit preset", contains=True)
+        if ui.click(edit, "preset switcher editor"):
+            editor = ui.wait(
+                lambda: ui.find_frame("Preset", timeout=1.0),
+                5.0,
+                "preset editor from switcher",
+            )
+            ui.check(editor is not None, "preset switcher opens the editor")
+            if editor is not None:
+                ui.click_button("Cancel", editor, "switcher editor Cancel")
+        ui.click(switch_button, "reopen preset switcher")
     library_button = ui.wait(
-        lambda: ui.find(ui.app(), "button", "Open the miner library"),
+        lambda: ui.find(ui.app(), "button", "Miner library", contains=True),
         5.0,
-        "miner library button",
+        "miner library switcher item",
     )
-    if ui.click(library_button, "miner library"):
+    if ui.click(library_button, "miner library from switcher"):
         library = ui.dialog_with("Miner library")
-        ui.check(library is not None, "Presets page opens the miner library")
+        ui.check(library is not None, "preset switcher opens the miner library")
         if library is not None:
             # AdwDialog builds its accessible children after the open
             # animation; query them afresh once the tree is populated.
@@ -551,33 +587,177 @@ def phase_main(ui: UI) -> None:
                 is not None,
                 "miner library closes",
             )
-    ui.tab("Settings")
-    simple = ui.wait(
-        lambda: ui.switch("Simple mode"), 5.0, "simple switch"
+    # A stopped miner applies the preset switch immediately; switch back so
+    # the rest of the matrix still starts from the first preset.
+    if switch_button is not None:
+        ui.click(switch_button, "preset switcher for switch")
+        second = ui.wait(
+            lambda: ui.find(ui.app(), "button", "Second", contains=True),
+            5.0,
+            "second preset",
+        )
+        if ui.click(second, "activate Second preset"):
+            ui.check(
+                ui.wait(
+                    lambda: ui.find(frame, "label", "Active preset: Second", contains=True),
+                    15.0,
+                    "second preset active",
+                )
+                is not None,
+                "preset switch applies while stopped",
+            )
+            ui.click(switch_button, "preset switcher back")
+            pearl = ui.wait(
+                lambda: ui.find(ui.app(), "button", "Pearl WildRig", contains=True),
+                5.0,
+                "pearl preset",
+            )
+            ui.click(pearl, "activate Pearl preset")
+            ui.check(
+                ui.wait(
+                    lambda: ui.find(
+                        frame, "label", "Active preset: Pearl WildRig", contains=True
+                    ),
+                    15.0,
+                    "pearl preset active",
+                )
+                is not None,
+                "preset switch back applies",
+            )
+
+
+def phase_updates(ui: UI) -> None:
+    frame = ui.wait(lambda: ui.find_frame("Trommel"), 15.0, "main window")
+    ui.check(frame is not None, "main window is visible for updates")
+    if frame is None:
+        return
+
+    menu = ui.menu_button()
+    if not ui.click(menu, "open app menu for updates"):
+        return
+    item = ui.menu_item("Check for updates")
+    if not ui.click(item, "Check for updates menu item"):
+        return
+
+    frame = ui.wait(
+        lambda: ui.find_frame("Settings", timeout=1.0), 15.0, "settings dialog"
     )
-    ui.check(simple is not None, "Settings page shows Simple mode")
+    ui.check(frame is not None, "Check for updates opens Settings")
+    if frame is None:
+        return
+
+    result = ui.wait(
+        lambda: ui.find(ui.app(), "label", "99.0.0", contains=True),
+        15.0,
+        "update result",
+    )
+    ui.check(result is not None, "update check reports version 99.0.0")
+    download = ui.wait(
+        lambda: ui.find(ui.app(), "button", "Download .deb"),
+        5.0,
+        "download button",
+    )
+    ui.check(download is not None, "download button appears for an available update")
+    notes = ui.find(ui.app(), "button", "Release notes")
+    ui.check(notes is not None, "release notes button appears")
+
+
+def phase_settings(ui: UI) -> None:
+    frame = ui.wait(
+        lambda: ui.find_frame("Settings", timeout=1.0), 15.0, "settings dialog"
+    )
+    ui.check(frame is not None, "settings dialog opens from the menu hook")
+    if frame is None:
+        return
+
+    simple = ui.wait(lambda: ui.switch("Simple mode"), 5.0, "simple switch")
+    ui.check(simple is not None, "settings dialog shows Simple mode")
+    search = ui.find(ui.app(), "toggle button", "Search settings")
+    if search is None:
+        search = ui.find(ui.app(), "button", "Search settings")
+    ui.check(search is not None, "settings dialog has a search control")
+    if search is not None:
+        ui.click(search, "open settings search")
+        entry = ui.wait(
+            lambda: ui.find(ui.app(), "entry", "Search settings"),
+            5.0,
+            "settings search entry",
+        )
+        ui.check(entry is not None, "settings search reveals an entry")
+        if entry is not None:
+            ui.set_text("Search settings", "watchdog", ui.app())
+            ui.check(
+                ui.wait(
+                    lambda: ui.find(ui.app(), "switch", "Hashrate watchdog"),
+                    5.0,
+                    "watchdog row after filter",
+                )
+                is not None,
+                "settings search keeps the matching row",
+            )
+            time.sleep(0.5)
+            hidden = ui.find(ui.app(), "switch", "Restart on crash")
+            ui.check(
+                hidden is None or not ui.visible(hidden),
+                "settings search hides non-matching rows",
+            )
+            ui.click(search, "clear settings search")
+            ui.check(
+                ui.wait(
+                    lambda: ui.find(ui.app(), "switch", "Restart on crash"),
+                    5.0,
+                    "unfiltered row",
+                )
+                is not None,
+                "clearing settings search restores rows",
+            )
+
     if simple is not None:
         ui.click(simple, "Simple mode switch")
-        save = ui.find(ui.app(), "button", "Save and apply")
-        if save is None:
-            save = ui.find(frame, "button", "Apply")
-        ui.click(save, "Save and apply (or banner Apply)")
-        ui.check(
-            ui.wait(
-                lambda: ui.find(ui.app(), "label", "Applied"), 10.0, "applied"
-            )
-            is not None,
-            "settings apply completes",
+        save = ui.wait(
+            lambda: ui.find(ui.app(), "button", "Save and apply"),
+            5.0,
+            "settings save",
         )
-        # Leave the switch in its original position.
-        simple = ui.switch("Simple mode")
-        ui.click(simple, "Simple mode switch (restore)")
-        save = ui.find(ui.app(), "button", "Save and apply")
-        if save is None:
-            save = ui.find(frame, "button", "Apply")
-        ui.click(save, "Save and apply (restore)")
-        ui.wait(lambda: ui.find(ui.app(), "label", "Applied"), 10.0, "applied")
-    ui.tab("Dashboard")
+        if ui.click(save, "Save and apply"):
+            ui.check(
+                ui.wait(
+                    lambda: ui.find(ui.app(), "label", "Applied"), 10.0, "applied"
+                )
+                is not None,
+                "settings apply completes",
+            )
+            ui.check(
+                ui.wait(
+                    lambda: ui.find_frame("Settings", timeout=1.0) is None,
+                    5.0,
+                    "settings dialog closed",
+                )
+                is not None,
+                "Save and apply closes the settings dialog",
+            )
+            # Reopen from the actual application menu, then leave Simple mode
+            # in its original position.
+            menu = ui.menu_button()
+            if ui.click(menu, "open app menu"):
+                settings_item = ui.menu_item("Settings")
+                if ui.click(settings_item, "Settings menu item"):
+                    simple = ui.wait(
+                        lambda: ui.switch("Simple mode"), 5.0, "reopened simple switch"
+                    )
+                    if simple is not None:
+                        ui.click(simple, "Simple mode switch (restore)")
+                        save = ui.wait(
+                            lambda: ui.find(ui.app(), "button", "Save and apply"),
+                            5.0,
+                            "settings save (restore)",
+                        )
+                        if ui.click(save, "Save and apply (restore)"):
+                            ui.wait(
+                                lambda: ui.find(ui.app(), "label", "Applied"),
+                                10.0,
+                                "applied (restore)",
+                            )
 
 
 def phase_editor(ui: UI) -> None:
@@ -785,22 +965,26 @@ def phase_first_run(ui: UI) -> None:
             ui.click_button("Cancel", editor, "new preset Cancel")
             ui.wait(lambda: ui.find_frame("Preset", timeout=1.0) is None, 5.0, "closed")
 
-    ui.tab("Presets")
     ui.check(
         ui.wait(
-            lambda: ui.find(ui.app(), "list item", "No mining presets yet"),
+            lambda: ui.find(frame, "label", "No active preset", contains=True),
             8.0,
-            "empty presets page",
+            "empty rig row",
         )
         is not None,
-        "cleaning a new preset returns to the empty state",
+        "cleaning a new preset returns to the empty Rig row",
     )
 
-    library_button = ui.wait(
-        lambda: ui.find(ui.app(), "button", "Open the miner library"),
-        5.0,
-        "miner library button",
+    # With no preset there is no switcher, so the global app menu keeps the
+    # miner library reachable.
+    menu = ui.wait(
+        lambda: ui.menu_button(), 5.0, "app menu button"
     )
+    library_button = None
+    if ui.click(menu, "app menu on clean install"):
+        library_button = ui.wait(
+            lambda: ui.menu_item("Miner library"), 5.0, "miner library menu item"
+        )
     if ui.click(library_button, "miner library on clean install"):
         library = ui.dialog_with("Miner library")
         ui.check(library is not None, "miner library opens without a config")
@@ -840,7 +1024,6 @@ def phase_first_run(ui: UI) -> None:
                     )
             ui.click_button("Close", library, "library Close on clean install")
 
-    ui.tab("Dashboard")
     ui.check(
         ui.wait(
             lambda: ui.find(ui.app(), "button", "Tune"), 8.0, "GPU card"

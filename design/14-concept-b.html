@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="dsh-design" content="web">
+  <title>Концепт B · Пресет в шапке</title>
+  <script src="assets/early.js"></script>
+  <link rel="stylesheet" href="assets/tokens.css">
+  <link rel="stylesheet" href="assets/adw.css">
+  <link rel="stylesheet" href="assets/concept.css">
+</head>
+<body data-screen="dashboard" data-active="dashboard" data-concept="b">
+  <div class="concept-shell">
+    <div class="concept-main">
+      <div class="stage concept-stage">
+        <div class="window">
+          <header class="headerbar" data-slot="headerbar"></header>
+          <main class="view" data-slot="view"></main>
+          <nav class="switcher-bar" data-slot="bar"></nav>
+          <div class="toasts" data-slot="toasts"></div>
+        </div>
+      </div>
+    </div>
+
+    <aside class="concept-aside">
+      <div class="concept-kicker">
+        <span class="concept-badge">Концепт B</span>
+      </div>
+      <h1 class="concept-title">Пресет в шапке</h1>
+      <p class="concept-lead">Имя активного пресета — заголовок окна. Один клик — список; настройки — в меню.</p>
+
+      <section class="concept-section">
+        <h2>Что меняется</h2>
+        <ol class="concept-list">
+          <li><span class="n">1</span><span><b>Шапка:</b> обновить · <b>Pearl · WildRig ▾</b> · меню. Имя и состояние всегда видно.</span></li>
+          <li><span class="n">2</span><span><b>Дропдаун:</b> галочка, новый пресет, изменить, библиотека.</span></li>
+          <li><span class="n">3</span><span><b>Строка «Активный пресет»</b> уходит: карточки сразу после героя.</span></li>
+          <li><span class="n">4</span><span><b>Настройки</b> — в меню, как в концепте A.</span></li>
+        </ol>
+      </section>
+
+      <section class="concept-section">
+        <h2>Плюсы и цена</h2>
+        <div class="concept-tradeoffs">
+          <div class="concept-tradeoff plus"><span class="sign">+</span><span>Контекст всегда виден, переключение в один клик.</span></div>
+          <div class="concept-tradeoff plus"><span class="sign">+</span><span>Шапка отвечает, что и на чём майнит.</span></div>
+          <div class="concept-tradeoff minus"><span class="sign">−</span><span>Длинные имена обрезаются, на 400 px тесно.</span></div>
+          <div class="concept-tradeoff minus"><span class="sign">−</span><span>Название приложения уходит из заголовка.</span></div>
+        </div>
+      </section>
+
+      <div class="concept-note"><b>В макете — шапка с пресетом.</b> Нажмите на имя, чтобы открыть дропдаун.</div>
+
+      <nav class="concept-links">
+        <a href="12-map.html">← Карта</a>
+        <a href="13-concept-a.html">A · меню</a>
+        <a href="14-concept-b.html" aria-current="page">B · шапка</a>
+        <a href="15-concept-c.html">C · пилюля</a>
+      </nav>
+      <p class="concept-foot">01–12 не менялись. Это отдельный концепт для разговора о навигации.</p>
+    </aside>
+  </div>
+
+  <script src="assets/mock.js"></script>
+  <script>Mock.boot({ screen: 'dashboard', active: 'dashboard', concept: 'b' });</script>
+</body>
+</html>

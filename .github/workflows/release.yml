@@ -91,6 +91,8 @@ jobs:
           if-no-files-found: ignore
       - name: MCP smoke test
         run: ./scripts/test-mcp.sh
+      - name: Update check
+        run: ./scripts/test-update.sh
       - name: Polkit action id
         run: ./scripts/check-polkit.sh
       - name: Validate assets

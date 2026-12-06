@@ -52,7 +52,8 @@ do not move GTK types into `trommel-core` or the daemon.
 | `./scripts/e2e.sh` | Full CLI lifecycle on a private bus with fake GPU, helper and miner, including per-GPU participation (device arguments, excluded card untouched, restore, refusal), SIGKILL/emergency-stop, startup recovery, helper lease, partial apply, restore retry, custom binary, benchmark external guard, restart budget, watchdog restart drill, guard, lost session bus and the refused `SetConfig` restart | Python 3, dbus |
 | `./scripts/test-oc-helper.sh` | The real Bash helper against the stateful fake `nvidia-smi` | bash |
 | `./scripts/test-mcp.sh` | MCP protocol, read-only default, write gating, redaction | Python 3 |
-| `./scripts/ui-smoke.sh` | Critical GUI path through AT-SPI (first-run preset creation, start/stop, settings, editor, tuning, install, version manager) | desktop session or Xvfb, `at-spi2-core`; XWayland preferred |
+| `./scripts/test-update.sh` | Release-manifest parsing, `trommel update --json`, verified `.deb` download, digest mismatch, malformed manifest; loopback HTTP, no GitHub | Python 3 |
+| `./scripts/ui-smoke.sh` | Critical GUI path through AT-SPI (first-run preset creation, start/stop, settings, updates check, editor, tuning, install, version manager) | desktop session or Xvfb, `at-spi2-core`; XWayland preferred |
 | `./scripts/first-run-smoke.sh` | Pristine install: no config, no wallet, no miner, one fake GPU | desktop session or Xvfb, `at-spi2-core` |
 | `./scripts/check-no-secrets.sh` | No wallet-like string, secret marker or personal home path in tracked files | git |
 | `./scripts/check-polkit.sh` | Action id and helper path consistency | none |
@@ -80,19 +81,20 @@ reference rig is an RTX 3080 Ti + RTX 3060 on GNOME 50 / Ubuntu 26.04 / Wayland.
 | Surface | Check |
 | --- | --- |
 | Dashboard | Refresh, Start/Stop, participation switch, Tune; Cancel restores the switch and the dirty banner; Start is disabled with every card excluded or without a device flag; the chip and Rig summary show mining/excluded |
-| Layout | One card spans the row; two split it; three or more wrap; stopped hashrate/balance/shares are `—` unless a real zero was reported |
+| Layout | One card spans the row; two split it; three or more wrap; stopped hashrate/shares are `—` unless a real zero was reported |
 | Telemetry | Per-card hashrate and `J/TH`/`J/MH` efficiency; an unmapped record is `—`, the total is not divided |
 | Reliability | Watchdog off: one switch, dependent rows hidden; notify: one notification and no PID change; restart: one bounded restart through the normal path; limit stops mining; external miner untouched |
 | History | 1h/24h/7d ranges, card selector, CSV; samples survive a daemon restart; empty state before the first minute; no wallet/pool data |
 | First run | Empty dashboard, Create preset, Start prompt, Tuning unavailable; Cancel an unsaved new preset leaves no artifact |
-| Presets/editor | Row, chevron, New/Use, missing-version Install…; Save/Cancel/Duplicate/Delete; shared library opens from both entries |
+| Preset switcher/editor | Switch preset lists presets with the active check, New/Edit/Library actions, apply and Cancel; editor Save/Cancel/Duplicate/Delete; shared library opens from both entries |
 | Miner library | Catalogue, preset usage, installed/missing binaries, recorded checksum only, verify chip, blocked removal listing presets, one-preset version switch with cancel, sequential benchmark |
-| Settings | Switches, temperature limit/resume, Save and apply, Copy diagnostics, Restore stock targets; live apply; redaction |
+| Settings | Dialog from the app menu and `Ctrl+,`; search filters rows and restores them on Esc; switches, temperature limit/resume, Save and apply (closes the dialog), Copy diagnostics, Restore stock targets; live apply; redaction |
 | GPU tune | Now row, Cancel, GPU presets (Stock/saved/Save as/Manage), locks, Similar/All, restart/stop alert; Cancel leaves no dirty state |
 | Alerts/errors | Apply and restart/stop/Cancel; delete confirmation; a long daemon error shows Details, selectable text and Copy |
-| Window | ~400 px: no clipping, readable bubbles/actions, header switcher falls back to the title and bottom bar |
+| Window | ~400 px: no clipping, readable bubbles/actions, header keeps refresh/menu/controls and hides the title; the preset switcher and the Settings dialog stay on screen and scroll |
 | Tray | GNOME (AppIndicator) and KDE Plasma: status header, Start/Stop, Show window, Quit; mono/colour switch; no host means no tray and no crash; login autostart matches the Settings switch |
 | Installer | `install.sh`, `.deb` postinst, release installer: binaries, helper, rule, units, no password prompt for the installing user |
+| Updates | **Check for updates…** from the menu opens Settings and starts the check; the group reports up to date / available / error; **Download .deb** verifies SHA-256 and shows the path; **Copy command** copies `sudo apt install '<path>'`; a developer install hides the download; 400 px layout |
 | Real rig | polkit prompt-free, e.g. 300 W/1620/810, start/stop, restore; an ignored memory lock stops the miner with a named error |
 | Error paths | Missing helper/miner, external miner, failed restore, cancelled auth: Start aborts or explains, snapshot kept on failed restore, no silent success |
 | Crash/shutdown | `kill -9 trommeld` restores via systemd `ExecStopPost` or the guard; `kill -9 trommel` leaves mining and uptime running; unit restart/logout restores; boot-id mismatch drops a stale snapshot |
@@ -122,7 +124,6 @@ Checks that cannot run in CI:
   read-back;
 - polkit without a password in an active graphical session;
 - Wayland rendering, fonts, theme and screenshots;
-- the live pool API (unit-tested cache/backoff only);
 - StatusNotifierItem rendering and recolouring on GNOME and KDE;
 - a real SIGKILL/restart during a polkit prompt;
 - systemd user-manager stop, logout and reboot;
@@ -177,14 +178,15 @@ The GUI reads these environment variables for tests and screenshots:
 | `TROMMEL_COLOR_SCHEME` | `dark`, `light` or anything else = System |
 | `TROMMEL_WINDOW_WIDTH`, `TROMMEL_WINDOW_HEIGHT` | Override the initial size |
 | `TROMMEL_SCREENSHOT` | Save a PNG of the main window, then quit |
-| `TROMMEL_SCREENSHOT_PAGE` | Page name to switch to before capturing |
-| `TROMMEL_SCREENSHOT_DELAY` | Milliseconds to wait before capturing |
+| `TROMMEL_SCREENSHOT_PAGE` | `settings` opens the Settings dialog before capturing; anything else captures the dashboard |
+| `TROMMEL_SCREENSHOT_DELAY` | Seconds to wait before capturing |
 | `TROMMEL_SCREENSHOT_SCROLL` | `bottom` scrolls the page before capture |
 | `TROMMEL_OPEN_PRESET` | Open the preset editor on start |
 | `TROMMEL_OPEN_LIBRARY` | Open the miner library dialog on start |
 | `TROMMEL_OPEN_INSTALL` | Open the miner install dialog on start |
 | `TROMMEL_OPEN_TUNE` | Open the GPU tuning dialog on start |
 | `TROMMEL_OPEN_HISTORY` | Open the History dialog on start |
+| `TROMMEL_OPEN_SETTINGS` | Open the Settings dialog on start |
 | `TROMMEL_AUTOSTART_STATE` | `on`/`off` forces the Settings login-autostart switch (deterministic screenshots) |
 | `TROMMEL_TUNE_SCREENSHOT`, `TROMMEL_PRESET_SCREENSHOT`, `TROMMEL_LIBRARY_SCREENSHOT`, `TROMMEL_INSTALL_SCREENSHOT`, `TROMMEL_HISTORY_SCREENSHOT` | Capture a transient window |
 
@@ -260,8 +262,6 @@ Common causes:
 - **Miner installed but Start says missing** — the daemon did not receive the
   install. `trommel miner list` then `trommel config apply` (or restart the
   service); the CLI should apply automatically.
-- **Pool balance never appears** — the API is cached for 60 s and backed off for
-  45 s after a failure; a non-PearlHash pool shows configured data only.
 - **No GPU in a container** — `/dev/nvidia*` and `nvidia-smi` are host devices;
   the GUI/daemon cannot work inside a sandbox without them.
 - **Snapshot kept after a crash/stop** — the restore failed or
@@ -291,7 +291,7 @@ Common causes:
 
 ## Working in blocks
 
-The roadmap is split into B0–B7 ([roadmap.md](roadmap.md#block-plan)). A block
+The roadmap is split into B0–B8 ([roadmap.md](roadmap.md#block-plan)). A block
 is the unit of review and release:
 
 1. **Branch.** `feat/<block>-<topic>` from the current mainline. Do not mix the
@@ -321,7 +321,10 @@ unfinished part in the roadmap and do not start the next block.
 ## Packaging and releases
 
 Trommel is distributed only through GitHub Releases as a Debian package. There
-is no apt repository and no PPA; upgrades are new release downloads.
+is no apt repository and no PPA; upgrades are new release downloads. The GUI and
+CLI can check for a release and download the verified `.deb` on request, but the
+installation stays a manual package-manager action
+([ADR 0013](decisions.md#adr-0013)).
 
 ### Formats
 
@@ -359,6 +362,12 @@ Locally:
 ./scripts/test-deb-install.sh       # install/upgrade/remove (root, disposable container)
 ./scripts/verify-release-bundle.sh  # assets, sidecars and SHA256SUMS
 ```
+
+`SHA256SUMS` is also the application's update manifest: `trommel update` reads
+the versioned `trommel_X.Y.Z_amd64.deb` line and its digest, so the names and
+the three-line shape are a client contract. `verify-release-bundle.sh` enforces
+them; do not add or rename assets without updating the update module,
+`scripts/test-update.sh` and this document.
 
 Users install with `sudo apt install ./trommel_amd64.deb`, or run the release
 `trommel-install.sh`, which verifies the checksum first. `apt remove trommel`
@@ -413,10 +422,10 @@ benchmarks); it refuses to remove the helper while a miner is running.
 
 | Workflow | Trigger | Checks |
 | --- | --- | --- |
-| `ci.yml` | push to `main`, pull request | secrets, docs links, fmt, clippy with `gui`, tests, GUI-feature tests, CLI-only build, e2e, MCP, release build, desktop/metainfo validation, package layout + install/upgrade/remove, MSRV |
+| `ci.yml` | push to `main`, pull request | secrets, docs links, fmt, clippy with `gui`, tests, GUI-feature tests, CLI-only build, e2e, MCP, update check, release build, desktop/metainfo validation, package layout + install/upgrade/remove, MSRV |
 | `ui.yml` | called by `ci.yml` and `release.yml` | headless `ui-smoke.sh` and `first-run-smoke.sh` under Xvfb with a private AT-SPI bus |
 | `package.yml` | manual | builds the `.deb` and validates its layout |
-| `release.yml` | tag `v*` | the CI matrix plus polkit check, tag/version check, bundle verification, install/upgrade/remove, GitHub Release upload |
+| `release.yml` | tag `v*` | the CI matrix plus polkit check, tag/version check, bundle verification, update check, install/upgrade/remove, GitHub Release upload |
 
 ### Versioning
 
@@ -455,7 +464,9 @@ Run from a clean tree.
    `./scripts/verify-release-bundle.sh <dir>`; check the `.deb`, both `.sha256`
    sidecars, `trommel-install.sh` and `SHA256SUMS`, and that
    `releases/latest/download/trommel_amd64.deb` resolves. Install once from a
-   clean machine.
+   clean machine. Run `trommel update --json` against the published release and
+   confirm it reports `up_to_date`; run `trommel update --download` on a copy
+   and confirm the digest verifies.
 
 ## Internationalization
 

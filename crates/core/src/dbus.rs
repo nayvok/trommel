@@ -379,7 +379,6 @@ impl Engine {
                     .map_err(|e| zbus::fdo::Error::Failed(format!("cannot save config: {e}")))?;
                 i18n::set_language(next.behavior.language);
                 inner.cfg = next;
-                crate::pool::invalidate_cache();
                 self.running
                     .store(inner.sup.is_running(), Ordering::Relaxed);
                 Ok(serde_json::json!({

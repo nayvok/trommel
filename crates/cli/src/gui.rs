@@ -24,6 +24,7 @@ use trommel_core::history::{self, HistorySample};
 use trommel_core::i18n::{self, tr};
 use trommel_core::nvidia::GpuStats;
 use trommel_core::status::Status;
+use trommel_core::update::{self, Availability, InstallKind};
 use trommel_core::util;
 use trommel_core::versions;
 
@@ -360,6 +361,13 @@ struct SettingsWidgets {
     watchdog_limit: adw::SpinRow,
     watchdog_note: adw::ActionRow,
     diagnostics: gtk::Button,
+    update_check: gtk::Button,
+    update_download: gtk::Button,
+    update_notes: gtk::Button,
+    update_result: adw::ActionRow,
+    update_note_row: adw::ActionRow,
+    update_copy: gtk::Button,
+    update_folder: gtk::Button,
 }
 
 /// The parts of the hero subtitle that do not tick. Uptime is recomputed from
@@ -383,7 +391,15 @@ struct HeroMeta {
 struct App {
     window: adw::ApplicationWindow,
     toast: adw::ToastOverlay,
-    stack: adw::ViewStack,
+    /// Settings live in a modal dialog now: the window has one page. The page
+    /// and its rows are built once so draft bindings and `load_settings` keep
+    /// working whether the dialog is open or not.
+    settings_dialog: adw::Dialog,
+    settings_page: adw::PreferencesPage,
+    settings_toast: adw::ToastOverlay,
+    /// AdwDialog reports `visible` even before it is presented; track the
+    /// modal state explicitly for parenting and toast routing.
+    settings_open: Cell<bool>,
     banner: adw::Banner,
     oc_banner: adw::Banner,
     tx: tokio::sync::mpsc::UnboundedSender<Cmd>,
@@ -407,7 +423,10 @@ struct App {
     history_dialog: RefCell<Option<Rc<HistoryDialogState>>>,
     pill: gtk::Label,
     rig_preset: adw::ActionRow,
-    rig_edit: gtk::Button,
+    /// "Switch preset" opens the preset popover in the Rig row.
+    rig_switch: gtk::Button,
+    rig_menu: gtk::Popover,
+    rig_create: gtk::Button,
     gpu_host: gtk::Box,
     gpu_sig: RefCell<String>,
     /// Rolling GPU metrics behind the sparklines in the cards.
@@ -415,13 +434,9 @@ struct App {
     sparklines: RefCell<Vec<SparkEntry>>,
     shares_group: adw::PreferencesGroup,
     shares: adw::ActionRow,
-    pool_balance_row: adw::ActionRow,
-    pool_balance_value: gtk::Label,
     pool_meta: adw::ActionRow,
     warnings: adw::ActionRow,
     warning_badge: gtk::Label,
-    preset_group: adw::PreferencesGroup,
-    preset_rows: RefCell<Vec<adw::ActionRow>>,
     settings: SettingsWidgets,
     /// Group inside the miner library dialog while it is open. The library is
     /// built on demand, so `refresh_miners` updates it only when this is Some.
@@ -482,6 +497,23 @@ fn install_css() {
         .trommel-dialog-footer {
             padding: 10px 12px 12px;
             border-top: 1px solid alpha(@card_fg_color, 0.10);
+        }
+        /* Menu popovers follow GtkPopoverMenu's own metrics: the popover
+           supplies the 8 px content inset, a row is 32 px with 12 px of side
+           padding and separators breathe 6 px above and below. */
+        .trommel-menu-item {
+            min-height: 32px;
+            padding: 0 12px;
+            border-radius: 9px;
+            font-weight: 400;
+        }
+        .trommel-menu-choice {
+            min-height: 48px;
+            padding: 0 10px;
+            border-radius: 9px;
+        }
+        .trommel-menu-separator {
+            margin: 6px 0;
         }
         .trommel-hero-action {
             font-weight: 600;
@@ -624,11 +656,6 @@ fn dialog_body(content: &impl IsA<gtk::Widget>, footer: &gtk::Box) -> gtk::Box {
     body
 }
 
-fn set_page_icon(stack: &adw::ViewStack, child: &impl IsA<gtk::Widget>, icon: &str) {
-    let page = stack.page(child);
-    page.set_icon_name(Some(icon));
-}
-
 // ------------------------------------------------------------------- run
 
 /// Every environment variable that switches the app into a private screenshot
@@ -703,11 +730,8 @@ fn build_ui(app: &adw::Application) {
     let window = adw::ApplicationWindow::builder()
         .application(app)
         .title("Trommel")
-        // The header carries navigation only (refresh, switcher, menu), so the
-        // one-line view switcher fits from about 850 px in Russian, the wider
-        // locale. 880 keeps a small margin without making the window feel wide;
-        // below that the switcher stacks its labels under the icons (still in
-        // the header) and only at ~740 it moves to the bottom bar.
+        // One page, no tabs: the header stays a single calm line at any width,
+        // and the dashboard keeps the same 880×760 default as before.
         .default_width(880)
         .default_height(760)
         .build();
@@ -725,35 +749,23 @@ fn build_ui(app: &adw::Application) {
     }
 
     let toast = adw::ToastOverlay::new();
-    let stack = adw::ViewStack::new();
-    stack.set_enable_transitions(true);
-    stack.set_transition_duration(220);
-    toast.set_child(Some(&stack));
 
-    // Top-level navigation lives in the header bar: the three views are the
-    // primary destinations, so the switcher is the title widget. It falls back
-    // to the app title when the window is too narrow for the labels, and only
-    // then the switcher bar reveals itself at the bottom. That is the stock
-    // libadwaita adaptive pattern and keeps a single visible navigation
-    // surface at any width. (AdwViewSwitcherTitle is deprecated since 1.4 in
-    // favour of hand-wired AdwBreakpoint setters; it still is the concise
-    // implementation of exactly this behaviour.)
-    let title = adw::ViewSwitcherTitle::builder()
-        .stack(&stack)
-        .title("Trommel")
-        .subtitle(tr("NVIDIA mining rig manager", "Менеджер NVIDIA-рига"))
-        .build();
-    let switcher_bar = adw::ViewSwitcherBar::builder().stack(&stack).build();
-    {
-        let switcher_bar = switcher_bar.clone();
-        title.connect_notify_local(Some("title-visible"), move |title, _| {
-            switcher_bar.set_reveal(title.is_title_visible());
-        });
-    }
-
+    // Concept A: one screen, no view switcher. The header is refresh · title ·
+    // menu; window controls are the header's own. Settings and the miner
+    // library are app-level entries, so they live in the menu instead of
+    // competing with the dashboard.
     let header = adw::HeaderBar::new();
     header.set_centering_policy(adw::CenteringPolicy::Strict);
-    header.set_title_widget(Some(&title));
+    let header_title = adw::WindowTitle::builder().title("Trommel").build();
+    header.set_title_widget(Some(&header_title));
+    // At the 400 px floor the title would be clipped to “Trom…”. The stock
+    // adaptive move is to keep the chrome (refresh, menu, controls) and hide
+    // the title, rather than letting a truncated word look broken.
+    if let Ok(condition) = adw::BreakpointCondition::parse("max-width: 520px") {
+        let breakpoint = adw::Breakpoint::new(condition);
+        breakpoint.add_setter(&header_title, "visible", Some(&false.to_value()));
+        window.add_breakpoint(breakpoint);
+    }
 
     let refresh = gtk::Button::builder()
         .icon_name("view-refresh-symbolic")
@@ -761,14 +773,58 @@ fn build_ui(app: &adw::Application) {
         .build();
     header.pack_start(&refresh);
 
-    let menu_model = gio::Menu::new();
-    menu_model.append(Some(&tr("Open log", "Открыть лог")), Some("app.log"));
-    menu_model.append(Some(&tr("About Trommel", "О Trommel")), Some("app.about"));
-    menu_model.append(Some(&tr("Quit", "Выход")), Some("app.quit"));
+    // A custom popover instead of a Gio menu model: the stock PopoverMenu does
+    // not pass item labels to AT-SPI on this stack, and the concept's menu is
+    // small enough to build from real GTK buttons with explicit actions.
+    let menu_popover = gtk::Popover::new();
+    menu_popover.set_has_arrow(true);
+    let menu_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    menu_box.set_size_request(220, -1);
+    menu_box.append(&app_menu_action(
+        &tr("Settings", "Настройки"),
+        "app.settings",
+        Some("Ctrl+,"),
+        &menu_popover,
+    ));
+    menu_box.append(&app_menu_action(
+        &tr("Miner library…", "Библиотека майнеров…"),
+        "app.miner-library",
+        None,
+        &menu_popover,
+    ));
+    menu_box.append(&menu_separator());
+    menu_box.append(&app_menu_action(
+        &tr("Open log", "Открыть лог"),
+        "app.log",
+        None,
+        &menu_popover,
+    ));
+    menu_box.append(&app_menu_action(
+        &tr("Check for updates…", "Проверить обновления…"),
+        "app.check-updates",
+        None,
+        &menu_popover,
+    ));
+    menu_box.append(&app_menu_action(
+        &tr("About Trommel", "О Trommel"),
+        "app.about",
+        None,
+        &menu_popover,
+    ));
+    menu_box.append(&menu_separator());
+    menu_box.append(&app_menu_action(
+        &tr("Quit", "Выход"),
+        "app.quit",
+        Some("Ctrl+Q"),
+        &menu_popover,
+    ));
+    menu_popover.set_child(Some(&menu_box));
     let menu = gtk::MenuButton::builder()
         .icon_name("open-menu-symbolic")
-        .menu_model(&menu_model)
+        .tooltip_text(tr("Menu", "Меню"))
+        .popover(&menu_popover)
         .build();
+    menu.update_property(&[gtk::accessible::Property::Label(&tr("Menu", "Меню"))]);
     header.pack_end(&menu);
 
     let banner = adw::Banner::builder()
@@ -790,7 +846,6 @@ fn build_ui(app: &adw::Application) {
 
     let toolbar = adw::ToolbarView::new();
     toolbar.add_top_bar(&header);
-    toolbar.add_bottom_bar(&switcher_bar);
     let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
     content.append(&banner);
     content.append(&oc_banner);
@@ -915,12 +970,35 @@ fn build_ui(app: &adw::Application) {
             "Создайте пресет, чтобы выбрать карты для майнинга",
         ))
         .build();
-    let rig_edit = gtk::Button::builder()
-        .label(tr("Edit preset", "Изменить пресет"))
+    let rig_switch = gtk::Button::builder()
+        .tooltip_text(tr(
+            "Choose the active mining preset",
+            "Выбрать активный пресет майнинга",
+        ))
         .css_classes(["flat", "pill"])
         .valign(gtk::Align::Center)
         .build();
-    rig_preset.add_suffix(&rig_edit);
+    let rig_switch_content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    rig_switch_content.append(&gtk::Label::new(Some(&tr("Switch preset", "Сменить"))));
+    rig_switch_content.append(&gtk::Image::from_icon_name("pan-down-symbolic"));
+    rig_switch.set_child(Some(&rig_switch_content));
+    rig_switch.update_property(&[gtk::accessible::Property::Label(&tr(
+        "Switch preset",
+        "Сменить",
+    ))]);
+    let rig_menu = gtk::Popover::new();
+    rig_menu.set_has_arrow(true);
+    rig_menu.set_parent(&rig_switch);
+    let rig_create = gtk::Button::builder()
+        .label(tr("Create preset", "Создать пресет"))
+        .css_classes(["flat", "pill"])
+        .valign(gtk::Align::Center)
+        .build();
+    rig_preset.add_suffix(&rig_create);
+    rig_preset.add_suffix(&rig_switch);
+    let has_initial_preset = cfg.preset().is_some();
+    rig_switch.set_visible(has_initial_preset);
+    rig_create.set_visible(!has_initial_preset);
     rig_group.add(&rig_preset);
     let gpu_host = gtk::Box::new(gtk::Orientation::Vertical, 0);
     gpu_host.set_hexpand(true);
@@ -936,18 +1014,11 @@ fn build_ui(app: &adw::Application) {
         .title(tr("Shares", "Шары"))
         .subtitle("—")
         .build();
-    let pool_balance = adw::ActionRow::builder()
-        .title(tr("Pool balance", "Баланс пула"))
-        .build();
-    let pool_balance_value = label("—", &["caption", "accent"]);
-    pool_balance_value.set_valign(gtk::Align::Center);
-    pool_balance.add_suffix(&pool_balance_value);
     let pool_meta = adw::ActionRow::builder()
         .title(tr("Pool", "Пул"))
         .subtitle("—")
         .build();
     shares_group.add(&shares);
-    shares_group.add(&pool_balance);
     shares_group.add(&pool_meta);
     dashboard_box.append(&shares_group);
 
@@ -961,27 +1032,17 @@ fn build_ui(app: &adw::Application) {
     warnings_group.add(&warnings);
     dashboard_box.append(&warnings_group);
 
-    stack.add_titled(&dashboard, Some("dashboard"), &tr("Dashboard", "Дашборд"));
-    // Available in both Adwaita and Yaru; utilities-system-monitor-symbolic is Yaru-only.
-    set_page_icon(&stack, &dashboard, "view-grid-symbolic");
+    toast.set_child(Some(&dashboard));
 
-    // --------------------------------------------------------------- presets
-    let (presets_page, preset_group) = build_presets_page();
-    stack.add_titled(&presets_page, Some("presets"), &tr("Presets", "Пресеты"));
-    set_page_icon(&stack, &presets_page, "document-open-recent-symbolic");
-
-    let (settings_page, settings) = build_settings_page();
-    stack.add_titled(
-        &settings_page,
-        Some("settings"),
-        &tr("Settings", "Настройки"),
-    );
-    set_page_icon(&stack, &settings_page, "preferences-system-symbolic");
+    let (settings_dialog, settings_page, settings_toast, settings) = build_settings_dialog();
 
     let app_state = Rc::new(App {
         window: window.clone(),
         toast: toast.clone(),
-        stack: stack.clone(),
+        settings_dialog: settings_dialog.clone(),
+        settings_page: settings_page.clone(),
+        settings_toast: settings_toast.clone(),
+        settings_open: Cell::new(false),
         banner: banner.clone(),
         oc_banner: oc_banner.clone(),
         tx,
@@ -1004,20 +1065,18 @@ fn build_ui(app: &adw::Application) {
         history_dialog: RefCell::new(None),
         pill,
         rig_preset: rig_preset.clone(),
-        rig_edit: rig_edit.clone(),
+        rig_switch: rig_switch.clone(),
+        rig_menu: rig_menu.clone(),
+        rig_create: rig_create.clone(),
         gpu_host,
         gpu_sig: RefCell::new(String::new()),
         history: Rc::new(RefCell::new(SparkHistory::default())),
         sparklines: RefCell::new(Vec::new()),
         shares_group: shares_group.clone(),
         shares: shares.clone(),
-        pool_balance_row: pool_balance.clone(),
-        pool_balance_value,
         pool_meta,
         warnings,
         warning_badge,
-        preset_group,
-        preset_rows: RefCell::new(Vec::new()),
         settings,
         miner_library_group: RefCell::new(None),
         miner_rows: RefCell::new(Vec::new()),
@@ -1030,7 +1089,6 @@ fn build_ui(app: &adw::Application) {
 
     install_actions(app, &app_state);
     connect_signals(&app_state);
-    refresh_preset_list(&app_state);
     load_settings(&app_state);
     load_daemon_autostart(&app_state);
     update_dirty(&app_state);
@@ -1067,34 +1125,57 @@ fn build_ui(app: &adw::Application) {
 
     if let Some(path) = std::env::var_os("TROMMEL_SCREENSHOT") {
         let window = app_state.window.clone();
-        let stack = app_state.stack.clone();
+        let dashboard = dashboard.clone();
         let application = app.clone();
+        let app_state = app_state.clone();
         let path = path.to_string_lossy().into_owned();
-        if let Ok(page) = std::env::var("TROMMEL_SCREENSHOT_PAGE") {
-            stack.set_visible_child_name(&page);
-        }
+        let settings_page = std::env::var("TROMMEL_SCREENSHOT_PAGE")
+            .map(|page| page == "settings")
+            .unwrap_or(false);
         let delay = std::env::var("TROMMEL_SCREENSHOT_DELAY")
             .ok()
             .and_then(|value| value.parse::<u32>().ok())
             .unwrap_or(4);
-        let scroll = std::env::var("TROMMEL_SCREENSHOT_SCROLL").ok();
+        let scroll_bottom = std::env::var("TROMMEL_SCREENSHOT_SCROLL")
+            .map(|value| value == "bottom")
+            .unwrap_or(false);
         let application: gtk::Application = application.upcast();
         glib::timeout_add_seconds_local(delay, move || {
-            if scroll.as_deref() == Some("bottom") {
-                // Give the scroll one frame to take effect before the snapshot.
-                if let Some(page) = stack.visible_child() {
-                    scroll_to_bottom(&page);
+            if settings_page {
+                open_settings_dialog(&app_state);
+            }
+            let target: gtk::Widget = if settings_page {
+                app_state.settings_page.clone().upcast()
+            } else {
+                dashboard.clone().upcast()
+            };
+            let window = window.clone();
+            let path = path.clone();
+            let application = application.clone();
+            // AdwDialog needs one transition before the snapshot. A scrolled
+            // capture then needs one more frame after moving the adjustment.
+            let settle = if settings_page { 900 } else { 0 };
+            glib::timeout_add_local(Duration::from_millis(settle), move || {
+                if scroll_bottom {
+                    scroll_to_bottom(&target);
                 }
                 let window = window.clone();
                 let path = path.clone();
                 let application = application.clone();
-                glib::timeout_add_local(Duration::from_millis(700), move || {
+                let wait = if scroll_bottom { 700 } else { 0 };
+                glib::timeout_add_local(Duration::from_millis(wait), move || {
                     schedule_screenshot(window.clone(), path.clone(), application.clone(), 0);
                     glib::ControlFlow::Break
                 });
-            } else {
-                schedule_screenshot(window.clone(), path.clone(), application.clone(), 0);
-            }
+                glib::ControlFlow::Break
+            });
+            glib::ControlFlow::Break
+        });
+    }
+    if std::env::var_os("TROMMEL_OPEN_SETTINGS").is_some() {
+        let app_state = app_state.clone();
+        glib::timeout_add_seconds_local(2, move || {
+            open_settings_dialog(&app_state);
             glib::ControlFlow::Break
         });
     }
@@ -1160,76 +1241,14 @@ thread_local! {
     static APP_SLOT: RefCell<Option<Rc<App>>> = const { RefCell::new(None) };
 }
 
-fn build_presets_page() -> (adw::PreferencesPage, adw::PreferencesGroup) {
+fn build_settings_dialog() -> (
+    adw::Dialog,
+    adw::PreferencesPage,
+    adw::ToastOverlay,
+    SettingsWidgets,
+) {
     let page = adw::PreferencesPage::new();
-    let list_group = adw::PreferencesGroup::builder()
-        .title(tr("Mining presets", "Пресеты майнинга"))
-        .description(tr(
-            "A preset bundles coin, pool, wallet and the miner version it runs. Open a row to edit it.",
-            "Пресет объединяет монету, пул, кошелёк и версию майнера. Откройте строку для правки.",
-        ))
-        .build();
-    page.add(&list_group);
-
-    let actions = adw::PreferencesGroup::new();
-    let new_button = gtk::Button::builder()
-        .label(tr("New preset", "Новый пресет"))
-        .icon_name("list-add-symbolic")
-        .css_classes(["flat", "pill"])
-        .halign(gtk::Align::Center)
-        .build();
-    new_button.set_margin_top(8);
-    new_button.set_margin_bottom(12);
-    actions.add(&new_button);
-    page.add(&actions);
-    NEW_PRESET_BUTTON.with(|slot| *slot.borrow_mut() = Some(new_button));
-
-    // The former Miners page is a dialog now. The row makes the library
-    // reachable from the place that decides which miner a preset runs.
-    let library_group = adw::PreferencesGroup::builder()
-        .title(tr("Miner library", "Библиотека майнеров"))
-        .description(tr(
-            "Installed versions are global: install a build once and every preset that pins it sees it. The preset keeps its own miner and version.",
-            "Установленные версии глобальны: установите сборку один раз, и все пресеты, закреплённые за ней, её увидят. Пресет сохраняет свои майнер и версию.",
-        ))
-        .build();
-    let library_row = adw::ActionRow::builder()
-        .title(tr(
-            "Installed and supported miners",
-            "Установленные и поддерживаемые майнеры",
-        ))
-        .subtitle(tr(
-            "Open the library to install or inspect versions",
-            "Откройте библиотеку, чтобы установить версию или посмотреть установленные",
-        ))
-        .activatable(true)
-        .build();
-    library_row.set_tooltip_text(Some(&tr(
-        "Open the miner library",
-        "Открыть библиотеку майнеров",
-    )));
-    let chevron = gtk::Button::builder()
-        .icon_name("go-next-symbolic")
-        .css_classes(["flat"])
-        .valign(gtk::Align::Center)
-        .tooltip_text(tr("Open the miner library", "Открыть библиотеку майнеров"))
-        .build();
-    library_row.add_suffix(&chevron);
-    library_group.add(&library_row);
-    page.add(&library_group);
-    MINER_LIBRARY_ROW.with(|slot| *slot.borrow_mut() = Some(library_row));
-    MINER_LIBRARY_BUTTON.with(|slot| *slot.borrow_mut() = Some(chevron));
-    (page, list_group)
-}
-
-thread_local! {
-    static NEW_PRESET_BUTTON: RefCell<Option<gtk::Button>> = const { RefCell::new(None) };
-    static MINER_LIBRARY_ROW: RefCell<Option<adw::ActionRow>> = const { RefCell::new(None) };
-    static MINER_LIBRARY_BUTTON: RefCell<Option<gtk::Button>> = const { RefCell::new(None) };
-}
-
-fn build_settings_page() -> (adw::PreferencesPage, SettingsWidgets) {
-    let page = adw::PreferencesPage::new();
+    page.set_vexpand(true);
     let behavior = adw::PreferencesGroup::builder()
         .title(tr("Behavior", "Поведение"))
         .build();
@@ -1527,12 +1546,267 @@ fn build_settings_page() -> (adw::PreferencesPage, SettingsWidgets) {
     actions.add(&report_row);
     actions.add(&stock_row);
     page.add(&actions);
+
+    let updates = adw::PreferencesGroup::builder()
+        .title(tr("Updates", "Обновления"))
+        .description(tr(
+            "Trommel contacts GitHub Releases only when you ask. A downloaded package is verified, never installed by Trommel.",
+            "Trommel обращается к GitHub Releases только по вашему запросу. Скачанный пакет проверяется; Trommel никогда не устанавливает его.",
+        ))
+        .build();
+    let update_row = adw::ActionRow::builder()
+        .title(format!("Trommel {}", trommel_core::VERSION))
+        .subtitle(tr(
+            "Check for a newer release. Nothing is sent until you ask.",
+            "Проверить более новую версию. До запроса ничего не отправляется.",
+        ))
+        .build();
+    let update_check = gtk::Button::builder()
+        .label(tr("Check now", "Проверить"))
+        .css_classes(["pill"])
+        .valign(gtk::Align::Center)
+        .build();
+    update_row.add_suffix(&update_check);
+    updates.add(&update_row);
+
+    let update_result = adw::ActionRow::builder().title("").build();
+    update_result.set_visible(false);
+    let update_actions = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    update_actions.set_valign(gtk::Align::Center);
+    let update_download = gtk::Button::builder()
+        .label(tr("Download .deb", "Скачать .deb"))
+        .css_classes(["suggested-action", "pill"])
+        .build();
+    let update_notes = gtk::Button::builder()
+        .label(tr("Release notes", "Заметки о выпуске"))
+        .css_classes(["flat", "pill"])
+        .build();
+    update_download.set_visible(false);
+    update_notes.set_visible(false);
+    update_actions.append(&update_download);
+    update_actions.append(&update_notes);
+    update_result.add_suffix(&update_actions);
+    updates.add(&update_result);
+
+    let update_note_row = adw::ActionRow::builder()
+        .title(tr("Install the update", "Установить обновление"))
+        .build();
+    update_note_row.set_visible(false);
+    let update_note_actions = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    update_note_actions.set_valign(gtk::Align::Center);
+    let update_copy = gtk::Button::builder()
+        .label(tr("Copy command", "Скопировать команду"))
+        .css_classes(["pill"])
+        .build();
+    let update_folder = gtk::Button::builder()
+        .label(tr("Open folder", "Открыть папку"))
+        .css_classes(["flat", "pill"])
+        .build();
+    update_note_actions.append(&update_copy);
+    update_note_actions.append(&update_folder);
+    update_note_row.add_suffix(&update_note_actions);
+    updates.add(&update_note_row);
+    page.add(&updates);
+    // A search-only empty state is cheaper to reason about than a blank page.
+    let search_empty = adw::PreferencesGroup::new();
+    let search_empty_row = adw::ActionRow::builder()
+        .title(tr("No settings match", "Нет подходящих настроек"))
+        .subtitle(tr(
+            "Try another word or clear the search.",
+            "Попробуйте другое слово или очистите поиск.",
+        ))
+        .build();
+    search_empty.add(&search_empty_row);
+    search_empty.set_visible(false);
+    page.add(&search_empty);
+
+    // Every preference row is a searchable ActionRow (switch, spin and combo
+    // rows are subclasses). The group list keeps whole sections hidden when
+    // nothing inside matches.
+    let search_groups: Vec<(adw::PreferencesGroup, Vec<adw::ActionRow>)> = vec![
+        (
+            behavior.clone(),
+            vec![
+                auto_restart.clone().upcast(),
+                restore_stock.clone().upcast(),
+                notifications.clone().upcast(),
+                start_trommel.clone().upcast(),
+                tray_monochrome.clone().upcast(),
+                start_login.clone().upcast(),
+                simple_mode.clone().upcast(),
+                poll.clone().upcast(),
+                language.clone().upcast(),
+                appearance.clone().upcast(),
+            ],
+        ),
+        (
+            reliability.clone(),
+            vec![
+                watchdog_enabled.clone().upcast(),
+                watchdog_threshold.clone().upcast(),
+                watchdog_window.clone().upcast(),
+                watchdog_action.clone().upcast(),
+                watchdog_limit.clone().upcast(),
+                watchdog_note.clone().upcast(),
+            ],
+        ),
+        (
+            gpu_group.clone(),
+            vec![
+                temp_limit.clone().upcast(),
+                temp_resume.clone().upcast(),
+                presets_row.clone().upcast(),
+            ],
+        ),
+        (
+            actions.clone(),
+            vec![
+                save_row.clone().upcast(),
+                diagnostics_row.clone().upcast(),
+                report_row.clone().upcast(),
+                stock_row.clone().upcast(),
+            ],
+        ),
+        (
+            updates.clone(),
+            vec![
+                update_row.clone().upcast(),
+                update_result.clone().upcast(),
+                update_note_row.clone().upcast(),
+            ],
+        ),
+    ];
+
+    let dialog = adw::Dialog::builder()
+        .title(tr("Settings", "Настройки"))
+        .content_width(600)
+        .content_height(716)
+        .build();
+    let header = adw::HeaderBar::new();
+    header.set_title_widget(Some(
+        &adw::WindowTitle::builder()
+            .title(tr("Settings", "Настройки"))
+            .build(),
+    ));
+    let search_button = gtk::ToggleButton::builder()
+        .icon_name("system-search-symbolic")
+        .tooltip_text(tr("Search settings", "Поиск по настройкам"))
+        .build();
+    search_button.update_property(&[gtk::accessible::Property::Label(&tr(
+        "Search settings",
+        "Поиск по настройкам",
+    ))]);
+    header.pack_end(&search_button);
+
+    let search_entry = gtk::SearchEntry::builder()
+        .placeholder_text(tr("Search settings", "Поиск по настройкам"))
+        .build();
+    search_entry.update_property(&[gtk::accessible::Property::Label(&tr(
+        "Search settings",
+        "Поиск по настройкам",
+    ))]);
+    search_entry.set_margin_top(6);
+    search_entry.set_margin_bottom(6);
+    search_entry.set_margin_start(12);
+    search_entry.set_margin_end(12);
+    let search_revealer = gtk::Revealer::new();
+    search_revealer.set_transition_type(gtk::RevealerTransitionType::SlideDown);
+    search_revealer.set_transition_duration(180);
+    search_revealer.set_child(Some(&search_entry));
+    search_revealer.set_reveal_child(false);
+
+    // Search remembers which rows were visible before the query, because
+    // dependent rows (the watchdog details, for instance) are legitimately
+    // hidden and must stay that way when the query is cleared.
+    let search_base: Rc<RefCell<Option<Vec<Vec<bool>>>>> = Rc::new(RefCell::new(None));
+    let apply_search: Rc<dyn Fn(&str)> = {
+        let groups = search_groups.clone();
+        let base = search_base.clone();
+        let empty = search_empty.clone();
+        Rc::new(move |query: &str| {
+            let query = query.trim();
+            if query.is_empty() {
+                if let Some(snapshot) = base.borrow_mut().take() {
+                    for ((group, rows), visible) in groups.iter().zip(snapshot.iter()) {
+                        for (row, visible) in rows.iter().zip(visible.iter()) {
+                            row.set_visible(*visible);
+                        }
+                        group.set_visible(true);
+                    }
+                }
+                empty.set_visible(false);
+                return;
+            }
+            if base.borrow().is_none() {
+                let snapshot = groups
+                    .iter()
+                    .map(|(_, rows)| rows.iter().map(|row| row.is_visible()).collect())
+                    .collect();
+                *base.borrow_mut() = Some(snapshot);
+            }
+            let snapshot = base.borrow();
+            let snapshot = snapshot.as_ref().expect("visibility snapshot");
+            let mut any = false;
+            for (group_index, (group, rows)) in groups.iter().enumerate() {
+                let title_hit = settings_query_matches(query, group.title().as_str());
+                let mut group_visible = false;
+                for (row_index, row) in rows.iter().enumerate() {
+                    let text = format!("{} {}", row.title(), row.subtitle().unwrap_or_default());
+                    let visible = snapshot[group_index][row_index]
+                        && (title_hit || settings_query_matches(query, &text));
+                    row.set_visible(visible);
+                    group_visible |= visible;
+                }
+                group.set_visible(group_visible);
+                any |= group_visible;
+            }
+            empty.set_visible(!any);
+        })
+    };
+    {
+        let revealer = search_revealer.clone();
+        let entry = search_entry.clone();
+        search_button.connect_toggled(move |button| {
+            let active = button.is_active();
+            revealer.set_reveal_child(active);
+            if active {
+                entry.grab_focus();
+            } else {
+                entry.set_text("");
+            }
+        });
+    }
+    {
+        let apply_search = apply_search.clone();
+        search_entry.connect_search_changed(move |entry| {
+            apply_search(entry.text().as_str());
+        });
+    }
+    {
+        let button = search_button.clone();
+        search_entry.connect_stop_search(move |_| button.set_active(false));
+    }
+    {
+        let button = search_button.clone();
+        dialog.connect_closed(move |_| button.set_active(false));
+    }
+
+    let toolbar = adw::ToolbarView::new();
+    toolbar.add_top_bar(&header);
+    toolbar.add_top_bar(&search_revealer);
+    toolbar.set_content(Some(&page));
+    let settings_toast = adw::ToastOverlay::new();
+    settings_toast.set_child(Some(&toolbar));
+    dialog.set_child(Some(&settings_toast));
+
     SAVE_SETTINGS_BUTTON.with(|slot| *slot.borrow_mut() = Some(save));
     STOCK_BUTTON.with(|slot| *slot.borrow_mut() = Some(stock));
     REPORT_BUTTON.with(|slot| *slot.borrow_mut() = Some(report));
 
     (
+        dialog,
         page,
+        settings_toast,
         SettingsWidgets {
             auto_restart,
             restore_stock,
@@ -1553,8 +1827,26 @@ fn build_settings_page() -> (adw::PreferencesPage, SettingsWidgets) {
             watchdog_limit,
             watchdog_note,
             diagnostics,
+            update_check,
+            update_download,
+            update_notes,
+            update_result,
+            update_note_row,
+            update_copy,
+            update_folder,
         },
     )
+}
+
+/// A settings row matches when every whitespace-separated query token occurs in
+/// its title or subtitle, case-insensitively. Good enough for the short GNOME
+/// preference labels and independent of the display language.
+fn settings_query_matches(query: &str, text: &str) -> bool {
+    let text = text.to_lowercase();
+    query
+        .split_whitespace()
+        .map(|token| token.to_lowercase())
+        .all(|token| text.contains(&token))
 }
 
 thread_local! {
@@ -1580,7 +1872,7 @@ fn restore_stock_dialog(app: &Rc<App>) {
         .map(|status| status.state.running)
         .unwrap_or(false);
     if running {
-        app.toast.add_toast(adw::Toast::new(&tr(
+        toast_for(app).add_toast(adw::Toast::new(&tr(
             "Stop the miner before restoring the stock profile",
             "Сначала остановите майнер, затем верните сток",
         )));
@@ -1589,7 +1881,7 @@ fn restore_stock_dialog(app: &Rc<App>) {
     let status = match app.status.borrow().clone() {
         Some(status) => status,
         None => {
-            app.toast.add_toast(adw::Toast::new(&tr(
+            toast_for(app).add_toast(adw::Toast::new(&tr(
                 "Status is not available yet; wait for the daemon",
                 "Статус ещё не получен — дождитесь демона",
             )));
@@ -1677,14 +1969,14 @@ fn restore_stock_dialog(app: &Rc<App>) {
         dialog.add_response("close", &tr("Close", "Закрыть"));
         dialog.set_default_response(Some("close"));
         dialog.set_close_response("close");
-        dialog.choose(Some(&app.window), None::<&gio::Cancellable>, |_| {});
+        dialog.choose(Some(&dialog_parent(app)), None::<&gio::Cancellable>, |_| {});
         return;
     }
     dialog.set_default_response(Some(if has_snapshot { "snapshot" } else { "defaults" }));
     dialog.set_close_response("cancel");
-    let window = app.window.clone();
+    let parent = dialog_parent(app);
     let app = app.clone();
-    dialog.choose(Some(&window), None::<&gio::Cancellable>, move |response| {
+    dialog.choose(Some(&parent), None::<&gio::Cancellable>, move |response| {
         let mode = match response.as_str() {
             "snapshot" => "snapshot",
             "defaults" => "defaults",
@@ -1699,6 +1991,11 @@ fn restore_stock_dialog(app: &Rc<App>) {
 // --------------------------------------------------------------- signals
 
 fn connect_signals(app: &Rc<App>) {
+    {
+        let app = app.clone();
+        let dialog = app.settings_dialog.clone();
+        dialog.connect_closed(move |_| app.settings_open.set(false));
+    }
     {
         let app = app.clone();
         let button = app.action_button.clone();
@@ -1734,24 +2031,20 @@ fn connect_signals(app: &Rc<App>) {
     {
         let button = app.create_button.clone();
         let app = app.clone();
-        button.connect_clicked(move |_| {
-            app.stack.set_visible_child_name("presets");
-            new_preset(&app);
-        });
+        button.connect_clicked(move |_| new_preset(&app));
     }
     {
-        let button = app.rig_edit.clone();
+        let button = app.rig_create.clone();
         let app = app.clone();
+        button.connect_clicked(move |_| new_preset(&app));
+    }
+    {
+        let app = app.clone();
+        let button = app.rig_switch.clone();
+        let popover = app.rig_menu.clone();
         button.connect_clicked(move |_| {
-            if app.config.borrow().preset().is_some() {
-                app.stack.set_visible_child_name("presets");
-                if let Some(id) = app.config.borrow().active_preset.clone() {
-                    preset_editor_dialog(&app, &id);
-                }
-            } else {
-                app.stack.set_visible_child_name("presets");
-                new_preset(&app);
-            }
+            populate_preset_menu(&app, &popover);
+            popover.popup();
         });
     }
     {
@@ -1773,22 +2066,12 @@ fn connect_signals(app: &Rc<App>) {
             restore_stock_dialog(&app);
         });
     }
-    if let Some(button) = NEW_PRESET_BUTTON.with(|slot| slot.borrow().clone()) {
-        let app = app.clone();
-        button.connect_clicked(move |_| new_preset(&app));
-    }
-    if let Some(row) = MINER_LIBRARY_ROW.with(|slot| slot.borrow().clone()) {
-        let app = app.clone();
-        row.connect_activated(move |_| miner_library_dialog(&app, None, None));
-    }
-    if let Some(button) = MINER_LIBRARY_BUTTON.with(|slot| slot.borrow().clone()) {
-        let app = app.clone();
-        button.connect_clicked(move |_| miner_library_dialog(&app, None, None));
-    }
     if let Some(button) = SAVE_SETTINGS_BUTTON.with(|slot| slot.borrow().clone()) {
         let app = app.clone();
+        let dialog = app.settings_dialog.clone();
         button.connect_clicked(move |_| {
             save_settings(&app);
+            dialog.close();
             save_and_apply(&app);
         });
     }
@@ -1973,6 +2256,332 @@ fn connect_signals(app: &Rc<App>) {
             mark_dirty(&app);
         });
     }
+    connect_update_signals(app);
+}
+
+fn connect_update_signals(app: &Rc<App>) {
+    let release: Rc<RefCell<Option<update::Release>>> = Rc::new(RefCell::new(None));
+    let downloaded: Rc<RefCell<Option<std::path::PathBuf>>> = Rc::new(RefCell::new(None));
+    let kind = update::install_kind();
+
+    {
+        let button = app.settings.update_check.clone();
+        let result = app.settings.update_result.clone();
+        let download = app.settings.update_download.clone();
+        let notes = app.settings.update_notes.clone();
+        let note_row = app.settings.update_note_row.clone();
+        let release = release.clone();
+        let downloaded = downloaded.clone();
+        button.clone().connect_clicked(move |button| {
+            if !button.is_sensitive() {
+                return;
+            }
+            button.set_sensitive(false);
+            button.set_label(&tr("Checking…", "Проверяю…"));
+            result.set_visible(true);
+            result.set_title(&tr("Checking for updates", "Проверяю обновления"));
+            result.set_subtitle(&tr(
+                "Contacting GitHub Releases…",
+                "Обращаюсь к GitHub Releases…",
+            ));
+            result.set_tooltip_text(None);
+            download.set_visible(false);
+            download.set_sensitive(true);
+            download.set_label(&tr("Download .deb", "Скачать .deb"));
+            notes.set_visible(false);
+            note_row.set_visible(false);
+            *release.borrow_mut() = None;
+            *downloaded.borrow_mut() = None;
+
+            let (tx, rx) = std::sync::mpsc::channel::<Result<Availability, String>>();
+            std::thread::spawn(move || {
+                let result = update::check().map_err(|error| format!("{error:#}"));
+                let _ = tx.send(result);
+            });
+
+            let button = button.clone();
+            let result = result.clone();
+            let download = download.clone();
+            let notes = notes.clone();
+            let note_row = note_row.clone();
+            let release = release.clone();
+            glib::timeout_add_local(Duration::from_millis(100), move || match rx.try_recv() {
+                Ok(Ok(availability)) => {
+                    render_update_result(&result, &download, &notes, &release, kind, availability);
+                    button.set_sensitive(true);
+                    button.set_label(&tr("Check now", "Проверить"));
+                    glib::ControlFlow::Break
+                }
+                Ok(Err(error)) => {
+                    result.set_title(&tr(
+                        "Update check failed",
+                        "Не удалось проверить обновления",
+                    ));
+                    result.set_subtitle(&error);
+                    result.set_tooltip_text(Some(&error));
+                    download.set_visible(false);
+                    notes.set_visible(false);
+                    note_row.set_visible(false);
+                    button.set_sensitive(true);
+                    button.set_label(&tr("Check now", "Проверить"));
+                    glib::ControlFlow::Break
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    result.set_title(&tr(
+                        "Update check failed",
+                        "Не удалось проверить обновления",
+                    ));
+                    result.set_subtitle(&tr(
+                        "The update thread stopped unexpectedly.",
+                        "Поток проверки неожиданно завершился.",
+                    ));
+                    button.set_sensitive(true);
+                    button.set_label(&tr("Check now", "Проверить"));
+                    glib::ControlFlow::Break
+                }
+            });
+        });
+    }
+
+    {
+        let button = app.settings.update_download.clone();
+        let result = app.settings.update_result.clone();
+        let note_row = app.settings.update_note_row.clone();
+        let copy = app.settings.update_copy.clone();
+        let release = release.clone();
+        let downloaded = downloaded.clone();
+        button.clone().connect_clicked(move |button| {
+            if !button.is_sensitive() {
+                return;
+            }
+            let Some(package) = release.borrow().clone() else {
+                return;
+            };
+            button.set_sensitive(false);
+            button.set_label(&tr("Downloading…", "Скачиваю…"));
+            result.set_subtitle(&tr(
+                "Downloading the verified package…",
+                "Скачиваю проверенный пакет…",
+            ));
+            let (tx, rx) = std::sync::mpsc::channel::<Result<std::path::PathBuf, String>>();
+            std::thread::spawn(move || {
+                let result = update::download(&package).map_err(|error| format!("{error:#}"));
+                let _ = tx.send(result);
+            });
+            let button = button.clone();
+            let result = result.clone();
+            let note_row = note_row.clone();
+            let copy = copy.clone();
+            let downloaded = downloaded.clone();
+            glib::timeout_add_local(Duration::from_millis(100), move || match rx.try_recv() {
+                Ok(Ok(path)) => {
+                    let apt = apt_available();
+                    let mut subtitle = format!(
+                        "{} {}",
+                        tr("Downloaded and verified:", "Скачано и проверено:"),
+                        path.display()
+                    );
+                    if !apt {
+                        subtitle.push(' ');
+                        subtitle.push_str(&tr(
+                            "Install it with your system package manager.",
+                            "Установите его менеджером пакетов.",
+                        ));
+                    }
+                    note_row.set_subtitle(&subtitle);
+                    note_row.set_tooltip_text(Some(&path.display().to_string()));
+                    note_row.set_visible(true);
+                    copy.set_visible(apt);
+                    *downloaded.borrow_mut() = Some(path);
+                    button.set_label(&tr("Downloaded", "Скачано"));
+                    result.set_subtitle(&tr(
+                        "The package is ready. Install it with your package manager; Trommel does not install it.",
+                        "Пакет готов. Установите его менеджером пакетов; Trommel не устанавливает его.",
+                    ));
+                    glib::ControlFlow::Break
+                }
+                Ok(Err(error)) => {
+                    result.set_subtitle(&error);
+                    result.set_tooltip_text(Some(&error));
+                    button.set_sensitive(true);
+                    button.set_label(&tr("Download .deb", "Скачать .deb"));
+                    glib::ControlFlow::Break
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    result.set_subtitle(&tr(
+                        "The download thread stopped unexpectedly.",
+                        "Поток скачивания неожиданно завершился.",
+                    ));
+                    button.set_sensitive(true);
+                    button.set_label(&tr("Download .deb", "Скачать .deb"));
+                    glib::ControlFlow::Break
+                }
+            });
+        });
+    }
+
+    {
+        let app = app.clone();
+        let notes = app.settings.update_notes.clone();
+        let release = release.clone();
+        notes.connect_clicked(move |_| {
+            if let Some(release) = release.borrow().as_ref() {
+                open_update_url(&app, &release.release_url);
+            }
+        });
+    }
+
+    {
+        let app = app.clone();
+        let copy = app.settings.update_copy.clone();
+        let downloaded = downloaded.clone();
+        copy.connect_clicked(move |_| {
+            let Some(path) = downloaded.borrow().clone() else {
+                return;
+            };
+            let command = update::install_command(&path);
+            if let Some(display) = gdk::Display::default() {
+                display.clipboard().set_text(&command);
+                toast_for(&app).add_toast(adw::Toast::new(&tr(
+                    "Install command copied.",
+                    "Команда установки скопирована.",
+                )));
+            } else {
+                toast_for(&app).add_toast(adw::Toast::new(&tr(
+                    "No clipboard available.",
+                    "Буфер обмена недоступен.",
+                )));
+            }
+        });
+    }
+
+    {
+        let app = app.clone();
+        let folder = app.settings.update_folder.clone();
+        let downloaded = downloaded.clone();
+        folder.connect_clicked(move |_| {
+            let Some(path) = downloaded.borrow().clone() else {
+                return;
+            };
+            let Some(parent) = path.parent() else {
+                return;
+            };
+            let uri = gio::File::for_path(parent).uri();
+            if gio::AppInfo::launch_default_for_uri(&uri, None::<&gio::AppLaunchContext>).is_err() {
+                toast_for(&app).add_toast(adw::Toast::new(&tr(
+                    "Could not open the download folder.",
+                    "Не удалось открыть папку загрузки.",
+                )));
+            }
+        });
+    }
+}
+
+fn render_update_result(
+    result: &adw::ActionRow,
+    download: &gtk::Button,
+    notes: &gtk::Button,
+    release_cell: &Rc<RefCell<Option<update::Release>>>,
+    kind: InstallKind,
+    availability: Availability,
+) {
+    result.set_tooltip_text(None);
+    match availability {
+        Availability::UpToDate { current, release } => {
+            let title = if current > release.version {
+                tr(
+                    "Your build is newer than the latest release",
+                    "Ваша сборка новее последнего релиза",
+                )
+            } else {
+                tr(
+                    "You are running the latest release",
+                    "У вас последняя версия",
+                )
+            };
+            result.set_title(&title);
+            result.set_subtitle(&format!(
+                "{} {}.",
+                tr("Latest release:", "Последний релиз:"),
+                release.version
+            ));
+            download.set_visible(false);
+            notes.set_visible(true);
+            *release_cell.borrow_mut() = Some(release);
+        }
+        Availability::Available { current, release } => {
+            result.set_title(&format!("{} {}", tr("Version", "Версия"), release.version));
+            let mut subtitle = format!(
+                "{} {}. {}",
+                tr("You are running", "У вас установлена"),
+                current,
+                tr(
+                    "A newer release is available.",
+                    "Доступна более новая версия."
+                )
+            );
+            if kind == InstallKind::UserLocal {
+                subtitle.push(' ');
+                subtitle.push_str(&tr(
+                    "Developer install: update from source with `git pull && ./install.sh`.",
+                    "Установка для разработчика: обновитесь из исходников (`git pull && ./install.sh`).",
+                ));
+                download.set_visible(false);
+                result.set_tooltip_text(Some(&tr(
+                    "This binary runs from ~/.local. The release .deb installs to /usr; update this checkout from source instead.",
+                    "Этот бинарник запущен из ~/.local. Релизный .deb ставится в /usr; обновите этот чекаут из исходников.",
+                )));
+            } else {
+                download.set_visible(true);
+                download.set_sensitive(true);
+                download.set_label(&tr("Download .deb", "Скачать .deb"));
+            }
+            result.set_subtitle(&subtitle);
+            notes.set_visible(true);
+            *release_cell.borrow_mut() = Some(release);
+        }
+        Availability::Unsupported {
+            current: _,
+            release,
+            reason,
+        } => {
+            result.set_title(&tr(
+                "No package for this architecture",
+                "Нет пакета для этой архитектуры",
+            ));
+            result.set_subtitle(&format!(
+                "{} {}.",
+                tr(
+                    "Only amd64 packages are published; this host is",
+                    "Публикуются только пакеты amd64; этот хост —"
+                ),
+                std::env::consts::ARCH
+            ));
+            result.set_tooltip_text(Some(&reason));
+            download.set_visible(false);
+            notes.set_visible(true);
+            *release_cell.borrow_mut() = Some(release);
+        }
+    }
+}
+
+fn apt_available() -> bool {
+    std::path::Path::new("/usr/bin/apt").exists()
+        || std::path::Path::new("/usr/bin/apt-get").exists()
+}
+
+fn open_update_url(app: &Rc<App>, url: &str) {
+    if gio::AppInfo::launch_default_for_uri(url, None::<&gio::AppLaunchContext>).is_err() {
+        if let Some(display) = gdk::Display::default() {
+            display.clipboard().set_text(url);
+        }
+        toast_for(app).add_toast(adw::Toast::new(&tr(
+            "Could not open the release page; the URL was copied.",
+            "Не удалось открыть страницу релиза; ссылка скопирована.",
+        )));
+    }
 }
 
 fn install_actions(app: &adw::Application, state: &Rc<App>) {
@@ -1996,13 +2605,28 @@ fn install_actions(app: &adw::Application, state: &Rc<App>) {
     }
     app.add_action(&about);
 
+    let settings = gio::SimpleAction::new("settings", None);
+    {
+        let state = state.clone();
+        settings.connect_activate(move |_, _| open_settings_dialog(&state));
+    }
+    app.add_action(&settings);
+    app.set_accels_for_action("app.settings", &["<Control>comma"]);
+
+    let library = gio::SimpleAction::new("miner-library", None);
+    {
+        let state = state.clone();
+        library.connect_activate(move |_, _| miner_library_dialog(&state, None, None));
+    }
+    app.add_action(&library);
+
     let log = gio::SimpleAction::new("log", None);
     {
-        let toast = state.toast.clone();
+        let state = state.clone();
         log.connect_activate(move |_, _| {
             let path = trommel_core::paths::log_path();
             if !path.exists() {
-                toast.add_toast(adw::Toast::new(&tr(
+                toast_for(&state).add_toast(adw::Toast::new(&tr(
                     "The miner log appears after the first start.",
                     "Лог майнера появится после первого запуска.",
                 )));
@@ -2013,6 +2637,23 @@ fn install_actions(app: &adw::Application, state: &Rc<App>) {
         });
     }
     app.add_action(&log);
+
+    let check_updates = gio::SimpleAction::new("check-updates", None);
+    {
+        let app = state.clone();
+        check_updates.connect_activate(move |_, _| {
+            open_settings_dialog(&app);
+            let app = app.clone();
+            // Let the AdwDialog map before focusing the row; the focus scrolls
+            // the Updates group into view and the click starts the check.
+            glib::timeout_add_local(Duration::from_millis(100), move || {
+                app.settings.update_check.grab_focus();
+                app.settings.update_check.emit_clicked();
+                glib::ControlFlow::Break
+            });
+        });
+    }
+    app.add_action(&check_updates);
 
     let quit = gio::SimpleAction::new("quit", None);
     {
@@ -2025,6 +2666,34 @@ fn install_actions(app: &adw::Application, state: &Rc<App>) {
 
 // --------------------------------------------------------------- helpers
 
+fn open_settings_dialog(app: &Rc<App>) {
+    if app.settings_open.get() {
+        return;
+    }
+    app.settings_open.set(true);
+    app.settings_dialog.present(Some(&app.window));
+}
+
+/// Dialogs opened from Settings must be parented to that dialog, otherwise an
+/// AdwDialog presented on the window can end up below it.
+fn dialog_parent(app: &Rc<App>) -> gtk::Widget {
+    if app.settings_open.get() {
+        app.settings_dialog.clone().upcast()
+    } else {
+        app.window.clone().upcast()
+    }
+}
+
+/// Feedback for actions that live inside the Settings dialog goes into the
+/// dialog's own toast overlay; the window overlay is behind a modal dialog.
+fn toast_for(app: &Rc<App>) -> adw::ToastOverlay {
+    if app.settings_open.get() {
+        app.settings_toast.clone()
+    } else {
+        app.toast.clone()
+    }
+}
+
 fn update_dirty(app: &Rc<App>) {
     app.banner.set_revealed(app.dirty.get());
 }
@@ -2036,7 +2705,7 @@ fn mark_dirty(app: &Rc<App>) {
 
 /// Keep a Settings switch in sync with the draft as soon as it is toggled.
 ///
-/// The Settings page also has an explicit **Save and apply** button, but the
+/// The Settings dialog also has an explicit **Save and apply** button, but the
 /// global unsaved-changes banner applies the draft directly. If the switches
 /// only wrote into the draft from `save_settings`, that second path dropped
 /// the change and the old value (for example “restore stock on stop = off”)
@@ -2100,7 +2769,7 @@ fn show_error_toast(app: &Rc<App>, message: &str) {
     let app_for_details = app.clone();
     let message = message.to_string();
     toast.connect_button_clicked(move |_| show_error_details(&app_for_details, &message));
-    app.toast.add_toast(toast);
+    toast_for(app).add_toast(toast);
 }
 
 fn show_error_details(app: &Rc<App>, message: &str) {
@@ -2180,7 +2849,7 @@ fn show_error_details(app: &Rc<App>, message: &str) {
             }
         });
     }
-    dialog.present(Some(&app.window));
+    dialog.present(Some(&dialog_parent(app)));
 }
 
 fn open_issue(app: &Rc<App>, message: &str) -> bool {
@@ -2405,114 +3074,211 @@ fn preset_install_hint(cfg: &Config, preset: &Preset) -> Option<(String, String)
     }
 }
 
-fn refresh_preset_list(app: &Rc<App>) {
-    for row in app.preset_rows.borrow_mut().drain(..) {
-        app.preset_group.remove(&row);
+/// Switch the draft's active preset through the normal apply flow. While
+/// mining, the restart/stop alert is shown; cancelling restores the previous
+/// preset and the dirty state exactly like the old Use button.
+fn switch_active_preset(app: &Rc<App>, id: &str) {
+    if app.config.borrow().active_preset.as_deref() == Some(id) {
+        return;
     }
-    let cfg = app.config.borrow();
-    if cfg.presets.is_empty() {
-        let empty = adw::ActionRow::builder()
-            .title(tr("No mining presets yet", "Пресетов майнинга пока нет"))
-            .subtitle(tr(
-                "Create a preset to choose a coin, pool, wallet, miner and GPU settings.",
-                "Создайте пресет, чтобы выбрать монету, пул, кошелёк, майнер и настройки GPU.",
-            ))
-            .build();
-        app.preset_group.add(&empty);
-        app.preset_rows.borrow_mut().push(empty);
-    }
-    for (id, preset) in &cfg.presets {
-        let install_hint = preset_install_hint(&cfg, preset);
-        let mut subtitle = format!(
-            "{} · {} · {} {}",
-            preset.symbol(),
-            preset.pool_display_name(),
-            preset.miner,
-            preset.miner_version
-        );
-        if let Some((hint, _)) = &install_hint {
-            subtitle.push('\n');
-            subtitle.push_str(hint);
-        }
-        let row = adw::ActionRow::builder()
-            .title(&preset.name)
-            .subtitle(subtitle)
-            .build();
-        row.set_subtitle_lines(2);
-        row.set_activatable(true);
-        row.set_tooltip_text(Some(&tr(
-            "Open the preset editor",
-            "Открыть редактор пресета",
+    let previous_active = app.config.borrow().active_preset.clone();
+    app.config.borrow_mut().active_preset = Some(id.to_string());
+    mark_dirty(app);
+    let app_cancel = app.clone();
+    let on_cancel = Rc::new(move || {
+        app_cancel.config.borrow_mut().active_preset = previous_active.clone();
+        let dirty = *app_cancel.config.borrow() != *app_cancel.applied.borrow();
+        app_cancel.dirty.set(dirty);
+        update_dirty(&app_cancel);
+        let _ = app_cancel.tx.send(Cmd::Refresh);
+        app_cancel.toast.add_toast(adw::Toast::new(&tr(
+            "Preset switch cancelled",
+            "Переключение пресета отменено",
         )));
-        if let Some((_, tooltip)) = &install_hint {
-            let install = gtk::Button::builder()
-                .label(tr("Install…", "Установить…"))
-                .css_classes(["flat", "pill"])
-                .valign(gtk::Align::Center)
-                .tooltip_text(tooltip)
-                .build();
-            let app_install = app.clone();
-            let target = MinerLibraryTarget::from_preset(preset);
-            install.connect_clicked(move |_| {
-                miner_library_dialog(&app_install, Some(target.clone()), None);
-            });
-            row.add_suffix(&install);
-        }
-        if Some(id) == cfg.active_preset.as_ref() {
-            let badge = label(&tr("Active", "Активен"), &["caption", "accent"]);
-            badge.set_valign(gtk::Align::Center);
-            row.add_suffix(&badge);
-        } else {
-            let use_button = gtk::Button::builder()
-                .label(tr("Use", "Использовать"))
-                .css_classes(["flat", "pill"])
-                .valign(gtk::Align::Center)
-                .build();
-            let app_use = app.clone();
-            let id_use = id.clone();
-            use_button.connect_clicked(move |_| {
-                let previous_active = app_use.config.borrow().active_preset.clone();
-                {
-                    let mut cfg = app_use.config.borrow_mut();
-                    cfg.active_preset = Some(id_use.clone());
-                }
-                mark_dirty(&app_use);
-                refresh_preset_list(&app_use);
-                let app_cancel = app_use.clone();
-                let on_cancel = Rc::new(move || {
-                    app_cancel.config.borrow_mut().active_preset = previous_active.clone();
-                    let dirty = *app_cancel.config.borrow() != *app_cancel.applied.borrow();
-                    app_cancel.dirty.set(dirty);
-                    update_dirty(&app_cancel);
-                    refresh_preset_list(&app_cancel);
-                    app_cancel.toast.add_toast(adw::Toast::new(&tr(
-                        "Preset switch cancelled",
-                        "Переключение пресета отменено",
-                    )));
-                });
-                save_and_apply_with(&app_use, Some(on_cancel));
-            });
-            row.add_suffix(&use_button);
-        }
-        // A real button, not a decorative image: clicking the arrow must
-        // open the editor even when the click lands outside the row's own
-        // activation area.
-        let chevron = gtk::Button::builder()
-            .icon_name("go-next-symbolic")
-            .css_classes(["flat"])
-            .valign(gtk::Align::Center)
-            .tooltip_text(tr("Open the preset editor", "Открыть редактор пресета"))
-            .build();
-        let app_chev = app.clone();
-        let id_chev = id.clone();
-        chevron.connect_clicked(move |_| preset_editor_dialog(&app_chev, &id_chev));
-        row.add_suffix(&chevron);
-        let app_row = app.clone();
-        let id_row = id.clone();
-        row.connect_activated(move |_| preset_editor_dialog(&app_row, &id_row));
-        app.preset_group.add(&row);
-        app.preset_rows.borrow_mut().push(row);
+    });
+    save_and_apply_with(app, Some(on_cancel));
+    let _ = app.tx.send(Cmd::Refresh);
+}
+
+/// Menu-popover separator: the libadwaita `popover.menu` rhythm, 6 px above
+/// and below the 1 px line instead of sitting flush against the rows.
+fn menu_separator() -> gtk::Separator {
+    let separator = gtk::Separator::new(gtk::Orientation::Horizontal);
+    separator.add_css_class("trommel-menu-separator");
+    separator
+}
+
+/// A menu action row: a flat GTK button with an action name, an optional
+/// accelerator hint and an explicit accessible label.
+fn app_menu_action(
+    text: &str,
+    action: &str,
+    accel: Option<&str>,
+    popover: &gtk::Popover,
+) -> gtk::Button {
+    let button = gtk::Button::builder()
+        .css_classes(["flat", "trommel-menu-item"])
+        .halign(gtk::Align::Fill)
+        .build();
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    let title = label(text, &[]);
+    title.set_hexpand(true);
+    row.append(&title);
+    if let Some(accel) = accel {
+        row.append(&label(accel, &["caption", "dim-label", "numeric"]));
     }
+    button.set_child(Some(&row));
+    button.set_action_name(Some(action));
+    button.update_property(&[gtk::accessible::Property::Label(text)]);
+    let popover = popover.clone();
+    button.connect_clicked(move |_| popover.popdown());
+    button
+}
+
+/// A menu-like flat button with a leading label, used by the preset popover's
+/// footer actions.
+fn preset_popover_action(text: &str) -> gtk::Button {
+    let button = gtk::Button::builder()
+        .css_classes(["flat", "trommel-menu-item"])
+        .halign(gtk::Align::Fill)
+        .build();
+    let content = label(text, &[]);
+    button.set_child(Some(&content));
+    button.update_property(&[gtk::accessible::Property::Label(text)]);
+    button
+}
+
+/// Rebuild the preset switcher from the draft every time it opens, so it never
+/// shows a stale list after New/Delete/Duplicate and never needs a page-level
+/// refresh function.
+fn populate_preset_menu(app: &Rc<App>, popover: &gtk::Popover) {
+    if popover.child().is_none() {
+        let container = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        container.set_size_request(300, -1);
+        popover.set_child(Some(&container));
+    }
+    let Some(container) = popover.child().and_downcast::<gtk::Box>() else {
+        return;
+    };
+    clear_box(&container);
+
+    let heading = label(&tr("Presets", "Пресеты"), &["caption", "dim-label"]);
+    heading.set_margin_start(10);
+    heading.set_margin_end(10);
+    heading.set_margin_top(4);
+    heading.set_margin_bottom(4);
+    container.append(&heading);
+
+    // Own the data before wiring callbacks: a click later borrows the config
+    // again through switch_active_preset.
+    let active = app.config.borrow().active_preset.clone();
+    let entries: Vec<(String, String, String, bool)> = {
+        let cfg = app.config.borrow();
+        let mut entries: Vec<(String, String, String, bool)> = cfg
+            .presets
+            .iter()
+            .map(|(id, preset)| {
+                let mut subtitle = format!(
+                    "{} · {} · {} {}",
+                    preset.symbol(),
+                    preset.pool_display_name(),
+                    preset.miner,
+                    preset.miner_version
+                );
+                if preset_install_hint(&cfg, preset).is_some() {
+                    subtitle.push_str(" · ");
+                    subtitle.push_str(&tr("version not installed", "версия не установлена"));
+                }
+                (
+                    id.clone(),
+                    preset.name.clone(),
+                    subtitle,
+                    Some(id) == active.as_ref(),
+                )
+            })
+            .collect();
+        entries.sort_by_key(|(_, name, _, _)| name.to_lowercase());
+        entries
+    };
+
+    for (id, name, subtitle, is_active) in entries {
+        let button = gtk::Button::builder()
+            .css_classes(["flat", "trommel-menu-choice"])
+            .halign(gtk::Align::Fill)
+            .hexpand(true)
+            .build();
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+        let copy = gtk::Box::new(gtk::Orientation::Vertical, 1);
+        copy.set_hexpand(true);
+        let name_label = label(&name, &["heading"]);
+        name_label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        let subtitle_label = label(&subtitle, &["caption", "dim-label"]);
+        subtitle_label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        copy.append(&name_label);
+        copy.append(&subtitle_label);
+        row.append(&copy);
+        if is_active {
+            let check = gtk::Image::from_icon_name("object-select-symbolic");
+            check.set_valign(gtk::Align::Center);
+            row.append(&check);
+        }
+        button.set_child(Some(&row));
+        button.set_tooltip_text(Some(&format!("{name}\n{subtitle}")));
+        let accessible = if is_active {
+            format!("{name} ({})", tr("active", "активен"))
+        } else {
+            name
+        };
+        button.update_property(&[gtk::accessible::Property::Label(&accessible)]);
+        let app = app.clone();
+        let popover = popover.clone();
+        let id = id.clone();
+        button.connect_clicked(move |_| {
+            popover.popdown();
+            switch_active_preset(&app, &id);
+        });
+        container.append(&button);
+    }
+
+    container.append(&menu_separator());
+
+    let new_preset_button = preset_popover_action(&tr("New preset…", "Новый пресет…"));
+    {
+        let app = app.clone();
+        let popover = popover.clone();
+        new_preset_button.connect_clicked(move |_| {
+            popover.popdown();
+            new_preset(&app);
+        });
+    }
+    container.append(&new_preset_button);
+
+    let edit_preset = preset_popover_action(&tr("Edit preset…", "Изменить пресет…"));
+    {
+        let app = app.clone();
+        let popover = popover.clone();
+        let active = app.config.borrow().active_preset.clone();
+        edit_preset.connect_clicked(move |_| {
+            popover.popdown();
+            if let Some(id) = active.as_ref() {
+                preset_editor_dialog(&app, id);
+            } else {
+                new_preset(&app);
+            }
+        });
+    }
+    container.append(&edit_preset);
+
+    let library = preset_popover_action(&tr("Miner library…", "Библиотека майнеров…"));
+    {
+        let app = app.clone();
+        let popover = popover.clone();
+        library.connect_clicked(move |_| {
+            popover.popdown();
+            miner_library_dialog(&app, None, None);
+        });
+    }
+    container.append(&library);
 }
 
 /// Rebuild the version combo for the selected miner. Installed builds are
@@ -2839,14 +3605,6 @@ fn preset_editor_dialog(app: &Rc<App>, id: &str) {
         .visible(false)
         .build();
     pool_hint.add_suffix(&use_known_fee);
-    let pool_api_url = adw::EntryRow::builder()
-        .title(tr("Pool API URL", "API пула"))
-        .text(&base.pool_api_url)
-        .build();
-    pool_api_url.set_tooltip_text(Some(&tr(
-        "Optional documented JSON endpoint with a {wallet} placeholder; HTTPS only. A known pool fills this automatically.",
-        "Необязательный документированный JSON endpoint с подстановкой {wallet}; только HTTPS. Для известного пула подставляется автоматически.",
-    )));
     let api_port = spin_row(
         &tr("Miner API port", "Порт API майнера"),
         &tr(
@@ -2951,12 +3709,11 @@ fn preset_editor_dialog(app: &Rc<App>, id: &str) {
     let advanced_group = adw::PreferencesGroup::builder()
         .title(tr("Advanced", "Дополнительно"))
         .description(tr(
-            "Optional endpoint, API and miner arguments. Simple mode hides this group.",
-            "Необязательный endpoint, API и аргументы майнера. Простой режим скрывает эту группу.",
+            "Optional API port and miner arguments. Simple mode hides this group.",
+            "Необязательный порт API и аргументы майнера. Простой режим скрывает эту группу.",
         ))
         .build();
     advanced_group.add(&miner_fee);
-    advanced_group.add(&pool_api_url);
     advanced_group.add(&api_port);
     advanced_group.add(&extra);
     let options_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -2972,7 +3729,6 @@ fn preset_editor_dialog(app: &Rc<App>, id: &str) {
     advanced_group.set_visible(!simple);
     extra.set_visible(!simple);
     miner_fee.set_visible(!simple);
-    pool_api_url.set_visible(!simple);
     api_port.set_visible(!simple);
 
     let actions_group = adw::PreferencesGroup::new();
@@ -3145,14 +3901,9 @@ fn preset_editor_dialog(app: &Rc<App>, id: &str) {
                         pool.name
                     ));
                     pool_hint.set_subtitle(&format!(
-                        "{} {:.2}% · {}",
+                        "{} {:.2}%",
                         tr("suggested fee", "предлагаемая комиссия"),
-                        pool.fee_pct,
-                        if pool.api_url.is_empty() {
-                            tr("no account API", "нет API аккаунта")
-                        } else {
-                            tr("account API available", "API аккаунта доступен")
-                        }
+                        pool.fee_pct
                     ));
                     use_known_fee_widget.set_visible(true);
                 }
@@ -3277,7 +4028,6 @@ fn preset_editor_dialog(app: &Rc<App>, id: &str) {
         let coin = coin.clone();
         let algo = algo.clone();
         let pool_url = pool_url.clone();
-        let pool_api_url = pool_api_url.clone();
         let api_port = api_port.clone();
         let coin_symbol = coin_symbol.clone();
         let coin_name = coin_name.clone();
@@ -3325,7 +4075,6 @@ fn preset_editor_dialog(app: &Rc<App>, id: &str) {
                         preset.wallet_prefix = wallet_prefix.text().trim().to_string();
                         preset.hashrate_unit = HASHRATE_UNITS[unit.selected() as usize].to_string();
                     }
-                    preset.pool_api_url = pool_api_url.text().to_string();
                     preset.api_port = api_port.value() as u16;
                     preset.miner = miner_id;
                     preset.miner_version = version_text;
@@ -3345,7 +4094,6 @@ fn preset_editor_dialog(app: &Rc<App>, id: &str) {
             }
             *app.new_preset_id.borrow_mut() = None;
             mark_dirty(&app);
-            refresh_preset_list(&app);
             dialog.close();
             save_and_apply(&app);
         });
@@ -3410,7 +4158,6 @@ fn discard_new_preset(app: &Rc<App>, id: &str) {
     let dirty = *app.config.borrow() != *app.applied.borrow();
     app.dirty.set(dirty);
     update_dirty(app);
-    refresh_preset_list(app);
 }
 
 fn new_preset(app: &Rc<App>) {
@@ -3434,7 +4181,6 @@ fn new_preset(app: &Rc<App>) {
     };
     *app.new_preset_id.borrow_mut() = Some(id.clone());
     mark_dirty(app);
-    refresh_preset_list(app);
     preset_editor_dialog(app, &id);
 }
 
@@ -3459,7 +4205,6 @@ fn duplicate_preset(app: &Rc<App>, id: &str) -> Option<String> {
         new_id
     };
     mark_dirty(app);
-    refresh_preset_list(app);
     Some(new_id)
 }
 
@@ -3516,7 +4261,6 @@ fn delete_preset(app: &Rc<App>, editor: &adw::Dialog, id: &str) {
             }
         }
         mark_dirty(&app);
-        refresh_preset_list(&app);
         editor.close();
     });
 }
@@ -3582,26 +4326,10 @@ struct MinerLibraryTarget {
     version: String,
 }
 
-impl MinerLibraryTarget {
-    fn from_preset(preset: &Preset) -> Self {
-        Self {
-            name: preset.name.clone(),
-            subtitle: format!(
-                "{} · {} · {} {}",
-                preset.symbol(),
-                preset.pool_display_name(),
-                preset.miner,
-                preset.miner_version
-            ),
-            miner: preset.miner.clone(),
-            version: preset.miner_version.clone(),
-        }
-    }
-}
-
-/// The former Miners page, now a modal library opened from the presets page
-/// and the preset editor. Catalogue browsing, install state and the A/B
-/// benchmark live here; the install dialog itself stays the only installer.
+/// The global miner library. Opened from the app menu and preset switcher, and
+/// focused on a preset from the preset editor. Catalogue browsing, install
+/// state and the A/B benchmark live here; the install dialog itself stays the
+/// only installer.
 fn miner_library_dialog(
     app: &Rc<App>,
     target: Option<MinerLibraryTarget>,
@@ -3713,7 +4441,6 @@ fn miner_library_dialog(
                 let app = app_install.clone();
                 let update = update_done.clone();
                 Rc::new(move || {
-                    refresh_preset_list(&app);
                     refresh_miners(&app);
                     update();
                 })
@@ -4251,7 +4978,6 @@ fn confirm_preset_version(
         match change {
             Ok(Some(change)) => {
                 mark_dirty(&app);
-                refresh_preset_list(&app);
                 close_miner_library(&app);
                 save_and_apply(&app);
                 app.toast.add_toast(adw::Toast::new(&tr(
@@ -4397,7 +5123,6 @@ fn remove_miner_version_dialog(app: &Rc<App>, miner: &str, version: &str) {
                         quiet: true,
                     });
                 }
-                refresh_preset_list(&app);
                 refresh_miners(&app);
                 let message = if report.removed_files {
                     format!(
@@ -4509,7 +5234,6 @@ fn miner_update_choice_dialog(app: &Rc<App>, miner: &str, version: &str) {
         match changes {
             Ok(changes) if !changes.is_empty() => {
                 mark_dirty(&app);
-                refresh_preset_list(&app);
                 close_miner_library(&app);
                 save_and_apply(&app);
                 let names = changes
@@ -4539,12 +5263,12 @@ fn copy_diagnostics(app: &Rc<App>) {
     let text = serde_json::to_string_pretty(&report).unwrap_or_default();
     if let Some(display) = gdk::Display::default() {
         display.clipboard().set_text(&text);
-        app.toast.add_toast(adw::Toast::new(&tr(
+        toast_for(app).add_toast(adw::Toast::new(&tr(
             "Diagnostics copied (wallet redacted).",
             "Диагностика скопирована (кошелёк скрыт).",
         )));
     } else {
-        app.toast.add_toast(adw::Toast::new(&tr(
+        toast_for(app).add_toast(adw::Toast::new(&tr(
             "No clipboard available.",
             "Буфер обмена недоступен.",
         )));
@@ -4611,11 +5335,7 @@ fn gpu_tune_dialog(app: &Rc<App>, gpu: &GpuStats) {
         .css_classes(["flat", "pill"])
         .build();
     let presets_popover = gtk::Popover::new();
-    let presets_box = gtk::Box::new(gtk::Orientation::Vertical, 2);
-    presets_box.set_margin_top(6);
-    presets_box.set_margin_bottom(6);
-    presets_box.set_margin_start(6);
-    presets_box.set_margin_end(6);
+    let presets_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let presets = gtk::MenuButton::builder()
         .label(tr("GPU presets", "Пресеты GPU"))
         .tooltip_text(tr(
@@ -4885,7 +5605,7 @@ fn gpu_tune_dialog(app: &Rc<App>, gpu: &GpuStats) {
             "Driver auto power, no clock locks",
             "Авто-питание драйвера, без локов частот",
         ))
-        .css_classes(["flat"])
+        .css_classes(["flat", "trommel-menu-item"])
         .halign(gtk::Align::Fill)
         .build();
     {
@@ -4906,7 +5626,7 @@ fn gpu_tune_dialog(app: &Rc<App>, gpu: &GpuStats) {
     }
     presets_box.append(&stock);
     if !saved_presets.is_empty() {
-        presets_box.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        presets_box.append(&menu_separator());
         for preset in &saved_presets {
             let selected_id = selected_preset.borrow().clone();
             let check = if !selected_id.is_empty() && selected_id == preset.id {
@@ -4921,7 +5641,7 @@ fn gpu_tune_dialog(app: &Rc<App>, gpu: &GpuStats) {
                     preset.gpu_name,
                     tuning_summary(&preset.tuning)
                 ))
-                .css_classes(["flat"])
+                .css_classes(["flat", "trommel-menu-item"])
                 .halign(gtk::Align::Fill)
                 .build();
             let set_tuning = set_tuning.clone();
@@ -4939,11 +5659,10 @@ fn gpu_tune_dialog(app: &Rc<App>, gpu: &GpuStats) {
             presets_box.append(&button);
         }
     }
-    let separator = gtk::Separator::new(gtk::Orientation::Horizontal);
-    presets_box.append(&separator);
+    presets_box.append(&menu_separator());
     let save_as = gtk::Button::builder()
         .label(tr("Save as GPU preset…", "Сохранить как пресет GPU…"))
-        .css_classes(["flat"])
+        .css_classes(["flat", "trommel-menu-item"])
         .halign(gtk::Align::Fill)
         .build();
     {
@@ -5317,8 +6036,9 @@ fn manage_gpu_presets_dialog(app: &Rc<App>) {
         group.add(&row);
         {
             let app = app.clone();
+            let parent = dialog.clone();
             let preset = preset.clone();
-            rename.connect_clicked(move |_| rename_gpu_preset_dialog(&app, &preset));
+            rename.connect_clicked(move |_| rename_gpu_preset_dialog(&app, &preset, Some(&parent)));
         }
         {
             let app = app.clone();
@@ -5340,10 +6060,10 @@ fn manage_gpu_presets_dialog(app: &Rc<App>) {
             dialog.close();
         });
     }
-    dialog.present(Some(&app.window));
+    dialog.present(Some(&dialog_parent(app)));
 }
 
-fn rename_gpu_preset_dialog(app: &Rc<App>, preset: &GpuPreset) {
+fn rename_gpu_preset_dialog(app: &Rc<App>, preset: &GpuPreset, parent: Option<&adw::Dialog>) {
     let dialog = adw::Dialog::builder()
         .title(tr("Rename GPU preset", "Переименовать пресет GPU"))
         .content_width(420)
@@ -5399,7 +6119,11 @@ fn rename_gpu_preset_dialog(app: &Rc<App>, preset: &GpuPreset) {
             save_and_apply(&app);
         });
     }
-    dialog.present(Some(&app.window));
+    if let Some(parent) = parent {
+        dialog.present(Some(parent));
+    } else {
+        dialog.present(Some(&app.window));
+    }
 }
 
 fn delete_gpu_preset_dialog(app: &Rc<App>, preset: &GpuPreset, parent: Option<&adw::Dialog>) {
@@ -6130,7 +6854,7 @@ fn load_daemon_autostart(app: &Rc<App>) {
 
 fn daemon_autostart_enabled() -> bool {
     // Deterministic screenshots/tests: the host unit state must not leak into
-    // a private instance's Settings page.
+    // a private instance's Settings dialog.
     match std::env::var("TROMMEL_AUTOSTART_STATE").as_deref() {
         Ok("on") => return true,
         Ok("off") => return false,
@@ -6239,7 +6963,6 @@ fn create_preset_alert(app: &Rc<App>) {
     let window = app.window.clone();
     dialog.choose(Some(&window), None::<&gio::Cancellable>, move |response| {
         if response == "create" {
-            app.stack.set_visible_child_name("presets");
             new_preset(&app);
         }
     });
@@ -6258,7 +6981,6 @@ fn setup_problem_alert(app: &Rc<App>, problem: &SetupProblem) {
     let window = app.window.clone();
     dialog.choose(Some(&window), None::<&gio::Cancellable>, move |response| {
         if response == "open" {
-            app.stack.set_visible_child_name("presets");
             if let Some(id) = app.config.borrow().active_preset.clone() {
                 preset_editor_dialog(&app, &id);
             }
@@ -6389,7 +7111,6 @@ fn handle_event(app: &Rc<App>, event: Ev) {
                 if !app.dirty.get() {
                     *app.config.borrow_mut() = cfg;
                     load_settings(app);
-                    refresh_preset_list(app);
                     refresh_miners(app);
                 }
             }
@@ -7449,57 +8170,6 @@ fn render_hero_meta(app: &App, uptime_s: u64) {
     }
 }
 
-/// What the pool balance row shows. `—` means "no account data"; only an API
-/// value is allowed to render a number, so a missing endpoint never looks like
-/// a zero balance.
-struct BalanceView {
-    text: String,
-    class: &'static str,
-    tip: String,
-}
-
-fn pool_balance_view(status: &Status, has_wallet: bool) -> BalanceView {
-    let symbol = if status.coin.symbol.is_empty() {
-        "—"
-    } else {
-        status.coin.symbol.as_str()
-    };
-    if let Some(balance) = status.pool.as_ref().and_then(|pool| pool.balance) {
-        return BalanceView {
-            text: format!("{balance:.3} {symbol}"),
-            class: "accent",
-            tip: tr("Pending pool balance", "Баланс пула к выплате").to_string(),
-        };
-    }
-    let api_available = status
-        .pool_view
-        .as_ref()
-        .map(|view| view.api_available)
-        .unwrap_or(false);
-    let tip = if let Some(error) = &status.pool_error {
-        format!("{} {error}", tr("Pool API error:", "Ошибка API пула:"))
-    } else if !has_wallet {
-        tr("Wallet is not set", "Кошелёк не задан").to_string()
-    } else if !api_available {
-        tr(
-            "This pool has no documented account API; balance is unavailable",
-            "У этого пула нет документированного API аккаунта — баланс недоступен",
-        )
-        .to_string()
-    } else {
-        tr(
-            "No pool account data yet; the miner is not running or the API has not answered",
-            "Данных аккаунта пула пока нет: майнер не запущен или API не ответил",
-        )
-        .to_string()
-    };
-    BalanceView {
-        text: "—".to_string(),
-        class: "dim-label",
-        tip,
-    }
-}
-
 fn zero_hashrate_text(unit: &str) -> String {
     let unit = unit.trim();
     if unit.is_empty() || unit.eq_ignore_ascii_case("auto") {
@@ -8146,9 +8816,8 @@ fn apply_status(app: &Rc<App>, status: Status) {
             app.rig_preset
                 .set_subtitle(&active_preset_summary(&status, &cfg));
             app.rig_preset.set_tooltip_text(Some(&rig_tooltip(&status)));
-            app.rig_edit.set_sensitive(true);
-            app.rig_edit
-                .set_label(&tr("Edit preset", "Изменить пресет"));
+            app.rig_switch.set_visible(true);
+            app.rig_create.set_visible(false);
         } else {
             app.rig_preset
                 .set_title(&tr("No active preset", "Нет активного пресета"));
@@ -8157,96 +8826,28 @@ fn apply_status(app: &Rc<App>, status: Status) {
                 "Создайте пресет, чтобы выбрать карты для майнинга",
             ));
             app.rig_preset.set_tooltip_text(None);
-            app.rig_edit
-                .set_label(&tr("Create preset", "Создать пресет"));
-            app.rig_edit.set_sensitive(true);
+            app.rig_switch.set_visible(false);
+            app.rig_create.set_visible(true);
         }
     }
     app.shares_group.set_visible(has_preset);
     app.shares.set_subtitle(&shares_summary(&status));
-    let has_wallet = app
-        .config
-        .borrow()
-        .preset()
-        .map(|preset| !preset.wallet.trim().is_empty())
-        .unwrap_or(false);
-    let balance = pool_balance_view(&status, has_wallet);
-    let symbol = if status.coin.symbol.is_empty() {
-        "—"
-    } else {
-        status.coin.symbol.as_str()
-    };
-    app.pool_balance_value.set_text(&balance.text);
-    app.pool_balance_value
-        .set_css_classes(&["caption", balance.class]);
-    app.pool_balance_value.set_tooltip_text(Some(&balance.tip));
-    app.pool_balance_row.set_tooltip_text(Some(&balance.tip));
     if let Some(view) = &status.pool_view {
         app.pool_meta.set_title(&view.name);
         app.pool_meta.set_subtitle(&format!(
-            "{} · {} {:.2}% · {}",
+            "{} · {} {:.2}%",
             view.url,
             tr("pool fee", "комиссия пула"),
-            view.fee_pct,
-            if view.api_available {
-                tr("API on", "API вкл.")
-            } else {
-                tr("no API", "без API")
-            }
+            view.fee_pct
         ));
         app.pool_meta.set_tooltip_text(Some(&tr(
-            "Pool endpoint and total pool fee; a known pool supplies its documented JSON API automatically",
-            "Адрес пула и комиссия пула; известный пул подставляет документированный JSON API автоматически",
+            "Pool endpoint and total pool fee; a known pool suggests its fee automatically",
+            "Адрес пула и комиссия пула; известный пул подставляет комиссию автоматически",
         )));
     } else {
         app.pool_meta.set_title(&tr("Pool", "Пул"));
         app.pool_meta
             .set_subtitle(&tr("Pool is not selected", "Пул не выбран"));
-    }
-    if let Some(pool) = &status.pool {
-        let mut parts = Vec::new();
-        if let Some(paid) = pool.paid {
-            parts.push(format!("{} {paid:.3} {symbol}", tr("paid", "выплачено")));
-        }
-        if let Some(immature) = pool.immature {
-            parts.push(format!(
-                "{} {immature:.3} {symbol}",
-                tr("immature", "незрелых")
-            ));
-        }
-        app.pool_balance_row.set_subtitle(&parts.join(" · "));
-        let mut details = Vec::new();
-        if let Some(workers) = pool.workers_online {
-            details.push(format!("{} {workers}", tr("workers", "воркеров")));
-        }
-        if let Some(min_payout) = pool.min_payout {
-            details.push(format!(
-                "{} {min_payout} {symbol}",
-                tr("min payout", "мин. выплата")
-            ));
-        }
-        app.pool_balance_row
-            .set_tooltip_text(Some(&card_tooltip(&balance.tip, &details)));
-    } else {
-        let subtitle = if !has_wallet {
-            tr("Wallet is not set", "Кошелёк не задан")
-        } else if !status
-            .pool_view
-            .as_ref()
-            .map(|view| view.api_available)
-            .unwrap_or(false)
-        {
-            tr(
-                "This pool has no documented account API",
-                "У этого пула нет документированного API аккаунта",
-            )
-        } else {
-            tr(
-                "No account data yet; the endpoint is shown above",
-                "Данных аккаунта пока нет; endpoint показан выше",
-            )
-        };
-        app.pool_balance_row.set_subtitle(&subtitle);
     }
     app.oc_banner.set_revealed(status.oc.needs_restore);
     if status.oc.needs_restore {
@@ -8393,15 +8994,26 @@ where
 mod tests {
     use super::{
         active_preset_summary, apply_alert_body, format_hashrate_value, hero_identity,
-        pool_balance_view, shares_known, shares_summary, status_uptime, uptime_since, Metric,
+        settings_query_matches, shares_known, shares_summary, status_uptime, uptime_since, Metric,
         SCREENSHOT_HOOKS, SPARK_METRICS,
     };
     use std::collections::BTreeSet;
     use std::sync::Once;
     use trommel_core::config::{ChangeClass, Config, ConfigDiff, Preset};
     use trommel_core::i18n::{set_language, Language};
-    use trommel_core::pool::PoolStats;
     use trommel_core::status::{GpuParticipation, PoolView, Status};
+
+    #[test]
+    fn settings_search_matches_words_case_insensitively() {
+        assert!(settings_query_matches("watchdog", "Hashrate watchdog"));
+        assert!(settings_query_matches("WATCH DOG", "Hashrate watchdog"));
+        assert!(settings_query_matches(
+            "hash restart",
+            "Hashrate watchdog · restart the miner"
+        ));
+        assert!(!settings_query_matches("wallet", "Hashrate watchdog"));
+        assert!(settings_query_matches("  ", "Simple mode"));
+    }
 
     #[test]
     fn uptime_advances_between_status_samples() {
@@ -8443,7 +9055,6 @@ mod tests {
             name: "PearlHash".into(),
             url: "pool.pearlhash.xyz:9000".into(),
             fee_pct: 1.0,
-            api_available: true,
         });
         status.miner_info.name = "WildRig Multi".into();
         status.miner_info.version = "0.51.8".into();
@@ -8466,39 +9077,6 @@ mod tests {
             },
         ];
         (cfg, status)
-    }
-
-    #[test]
-    fn missing_pool_data_is_not_a_zero_balance() {
-        use_english();
-        let (_, mut status) = status_with_preset();
-        status.pool = None;
-        let view = pool_balance_view(&status, true);
-        assert_eq!(view.text, "—");
-        assert!(!view.text.contains("0.000"), "{:?}", view.text);
-        assert!(view.tip.contains("No pool account data"), "{}", view.tip);
-    }
-
-    #[test]
-    fn a_real_pool_zero_is_shown() {
-        let (_, mut status) = status_with_preset();
-        status.pool = Some(PoolStats {
-            balance: Some(0.0),
-            ..Default::default()
-        });
-        let view = pool_balance_view(&status, true);
-        assert_eq!(view.text, "0.000 PRL");
-    }
-
-    #[test]
-    fn a_pool_error_does_not_invent_a_balance() {
-        use_english();
-        let (_, mut status) = status_with_preset();
-        status.pool = None;
-        status.pool_error = Some("pool API is unavailable".into());
-        let view = pool_balance_view(&status, true);
-        assert_eq!(view.text, "—");
-        assert!(view.tip.contains("unavailable"), "{}", view.tip);
     }
 
     #[test]

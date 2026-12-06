@@ -53,6 +53,10 @@ arguments stay hidden until you turn them on.
 - **Local history** — the daemon keeps one sample per minute for about eight
   days and exposes it through the History dialog (1h/24h/7d), a 24h average and
   CSV export. No wallet, pool URL or telemetry is stored.
+- **Explicit updates** — **Check for updates…** reads the latest GitHub release
+  only when you ask, verifies the `.deb` against the release's SHA-256 manifest
+  and lets you install it yourself. There is no background check and Trommel
+  never installs the package for you.
 - **Tray and notifications** — a StatusNotifierItem menu with live status,
   Start/Stop, Show window and Quit, plus desktop notifications for crash, error
   and overheat events. The daemon keeps mining when the window closes.
@@ -94,7 +98,9 @@ bash trommel-install.sh
 The package contains the app, `trommeld`, the polkit helper, the desktop entry,
 icons and metainfo. The daemon starts on demand over D-Bus; GPU tuning works
 without a password for the user who installed the package. Upgrade by installing
-the new `.deb`; remove with `sudo apt remove trommel`.
+the new `.deb`; remove with `sudo apt remove trommel`. The app menu's **Check for
+updates…** (or `trommel update`) checks on request and can download the verified
+package; it never installs it.
 
 The developer path builds and installs into the user session:
 
@@ -124,6 +130,7 @@ trommel status [--json]        # human summary or the status contract
 trommel start / stop / toggle
 trommel preset list / use <id>
 trommel miner list / install / import / verify / remove
+trommel update [--json] [--download]
 trommel bench --minutes 3
 trommel diagnose --json > diagnostics.json
 trommel config diff proposed.json

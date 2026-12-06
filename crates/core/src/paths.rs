@@ -55,6 +55,27 @@ pub fn state_dir() -> PathBuf {
     }
 }
 
+/// `$XDG_CACHE_HOME/trommel`, defaulting to `~/.cache/trommel`.
+///
+/// The only current user is the verified application-update download; the
+/// directory is created on demand so a fresh install does not populate it.
+pub fn cache_dir() -> PathBuf {
+    #[cfg(test)]
+    {
+        test_root().join("cache").join("trommel")
+    }
+    #[cfg(not(test))]
+    match std::env::var_os("XDG_CACHE_HOME") {
+        Some(v) if !v.is_empty() => PathBuf::from(v).join("trommel"),
+        _ => home().join(".cache").join("trommel"),
+    }
+}
+
+/// Downloaded, SHA-256-verified application packages. Never executable.
+pub fn update_dir() -> PathBuf {
+    cache_dir().join("updates")
+}
+
 pub fn config_path() -> PathBuf {
     config_dir().join("config.json")
 }

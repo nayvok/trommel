@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="dsh-design" content="web">
+  <title>Trommel · Настройки</title>
+  <script src="assets/early.js"></script>
+  <link rel="stylesheet" href="assets/tokens.css">
+  <link rel="stylesheet" href="assets/adw.css">
+</head>
+<body data-screen="settings" data-active="settings">
+  <div class="studio" data-slot="studio"></div>
+
+  <div class="stage">
+    <div class="window">
+      <header class="headerbar" data-slot="headerbar"></header>
+      <main class="view" data-slot="view"></main>
+      <nav class="switcher-bar" data-slot="bar"></nav>
+      <div class="toasts" data-slot="toasts"></div>
+    </div>
+  </div>
+
+  <script src="assets/mock.js"></script>
+  <script>Mock.boot({ screen: 'settings', active: 'settings' });</script>
+</body>
+</html>

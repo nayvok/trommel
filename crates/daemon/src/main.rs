@@ -1,6 +1,6 @@
 //! `trommeld` — the background service.
 //!
-//! Owns the miner process, applies the OC profile, polls GPU + miner + pool and
+//! Owns the miner process, applies the OC profile, polls GPU and miner data and
 //! pushes the status document over D-Bus (`io.github.nayvok.Trommel.Daemon`).
 
 use std::sync::Arc;

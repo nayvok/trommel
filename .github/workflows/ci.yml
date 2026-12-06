@@ -60,6 +60,8 @@ jobs:
           if-no-files-found: ignore
       - name: MCP smoke test
         run: ./scripts/test-mcp.sh
+      - name: Update check
+        run: ./scripts/test-update.sh
       - name: Build
         run: |
           cargo build --release -p trommeld

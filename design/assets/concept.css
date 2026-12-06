@@ -1,0 +1,435 @@
+/* Trommel design studio — concept boards.
+ *
+ * Three navigation concepts for the "no tabs" discussion. The app window is
+ * the same mock as 01–12 and stays interactive; the right column is the
+ * review note. Nothing here is loaded by the original screens.
+ */
+
+body[data-concept] {
+  display: block;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background:
+    radial-gradient(120% 90% at 18% 0%, #23242b 0%, #17181d 48%, #101116 100%);
+  color: var(--studio-fg);
+}
+
+.concept-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 348px;
+  min-height: 100vh;
+}
+
+.concept-main {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 20px 20px 20px 24px;
+}
+
+/* The app frame is pinned to its real 880×760 default. */
+.concept-stage {
+  flex: 0 0 auto;
+  width: 880px;
+  max-width: 100%;
+  height: 760px;
+  padding: 0;
+  display: block;
+}
+.concept-stage .window {
+  width: 100%;
+  height: 760px;
+}
+
+/* ------------------------------------------------------------- aside */
+
+.concept-aside {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  height: 100vh;
+  overflow-y: auto;
+  padding: 22px 28px 18px;
+  border-left: 1px solid var(--studio-line);
+  background: linear-gradient(180deg, rgba(255, 255, 255, .025), transparent 46%);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.concept-kicker {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--studio-accent);
+}
+.concept-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--studio-accent) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--studio-accent) 42%, transparent);
+  color: #ffb08c;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+.concept-rec {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: rgba(87, 227, 137, .12);
+  border: 1px solid rgba(87, 227, 137, .32);
+  color: #9af0b8;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+
+.concept-title {
+  margin: 0;
+  font-size: 23px;
+  line-height: 1.2;
+  letter-spacing: -.02em;
+  font-weight: 700;
+}
+.concept-lead {
+  margin: 8px 0 0;
+  color: var(--studio-muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.concept-section { margin-top: 18px; }
+.concept-section > h2 {
+  margin: 0 0 8px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: #85858f;
+}
+
+.concept-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 7px;
+}
+.concept-list li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 8px;
+  color: var(--studio-fg);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.concept-list .n {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-top: 0;
+  border-radius: 50%;
+  border: 1px solid var(--studio-line);
+  color: var(--studio-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.concept-list b { font-weight: 600; }
+.concept-list .muted { color: var(--studio-muted); }
+
+.concept-tradeoffs {
+  display: grid;
+  gap: 7px;
+}
+.concept-tradeoff {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 8px;
+  color: var(--studio-muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.concept-tradeoff .sign {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  line-height: 1.5;
+}
+.concept-tradeoff.plus .sign { color: #8fe8ad; }
+.concept-tradeoff.minus .sign { color: #ff9c8a; }
+
+.concept-note {
+  margin-top: 14px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  border: 1px solid var(--studio-line);
+  background: rgba(255, 255, 255, .025);
+  color: var(--studio-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.concept-note b { color: var(--studio-fg); font-weight: 600; }
+
+.concept-links {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--studio-line);
+  font-size: 12px;
+}
+.concept-links a {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 9px;
+  font-size: 12px;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1px solid var(--studio-line);
+  color: var(--studio-muted);
+  transition: color 140ms var(--ease), border-color 140ms var(--ease), background 140ms var(--ease);
+}
+.concept-links a:hover { color: var(--studio-fg); border-color: rgba(255, 255, 255, .22); background: rgba(255, 255, 255, .04); }
+.concept-links a[aria-current="page"] { color: #ffb08c; border-color: rgba(255, 154, 120, .4); }
+
+.concept-foot {
+  margin-top: 8px;
+  color: #6f6f79;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* ---------------------------------------------- concept app chrome */
+
+.headerbar-title--visible {
+  display: inline-block;
+  font-size: var(--fs-body);
+  font-weight: 700;
+  letter-spacing: -.01em;
+}
+
+/* The active preset as the window title: whatever is mining is the title. */
+.titlebtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 380px;
+  min-height: 40px;
+  padding: 2px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur) var(--ease);
+}
+.titlebtn:hover { background: var(--hover); }
+.titlebtn-copy { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.titlebtn-name {
+  font-size: var(--fs-body);
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.titlebtn-sub {
+  margin-top: 1px;
+  font-size: var(--fs-micro);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.titlebtn-chev { display: inline-flex; color: var(--muted); }
+.titlebtn-chev svg { width: 14px; height: 14px; }
+
+/* Settings is one click away in the header. */
+.header-settings {
+  height: 34px;
+  padding: 0 13px;
+  border-radius: var(--r-sm);
+  background: var(--btn-bg);
+  font-size: var(--fs-body);
+  font-weight: 600;
+  gap: 7px;
+}
+.header-settings:hover { background: var(--btn-hover); }
+.header-settings svg { width: 16px; height: 16px; }
+
+/* ------------------------------------------------ preset popover */
+
+.popover--presets {
+  min-width: 308px;
+  max-width: 360px;
+  padding: 8px;
+}
+/* The same 6 px rhythm as GtkPopoverMenu separators. */
+.popover--presets hr { margin: 6px 0; }
+.popover-heading {
+  padding: 4px 10px 5px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.preset-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: auto;
+  min-height: 48px;
+  padding: 5px 10px;
+}
+.preset-choice-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+.preset-choice-name {
+  font-size: var(--fs-body);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.preset-choice-sub {
+  font-size: var(--fs-micro);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.preset-choice .combo-check {
+  margin-left: auto;
+  width: 16px;
+  height: 16px;
+  color: var(--fg);
+  opacity: 0;
+}
+.preset-choice[aria-checked="true"] .combo-check { opacity: 1; }
+.popover--presets > button[role="menuitem"] {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--r-sm);
+  font-size: var(--fs-body);
+  font-weight: 400;
+  color: var(--fg);
+}
+
+/* ------------------------------------------- settings as a dialog */
+
+.dialog--settings {
+  width: min(600px, 100%);
+  height: min(716px, 100%);
+}
+.dialog-head--bar {
+  position: relative;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 48px;
+}
+.dialog-head--bar .dialog-title { font-size: var(--fs-body); }
+.dialog-head-actions {
+  position: absolute;
+  right: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.dialog-head-actions .iconbtn { width: 32px; height: 32px; }
+.dialog-body--settings { padding: 0; gap: 0; }
+.prefs--dialog {
+  width: 100%;
+  padding: 16px 12px 28px;
+}
+.settings-search {
+  padding: 10px 14px 0;
+}
+.settings-search-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--r-sm);
+  background: var(--btn-bg);
+  color: var(--muted);
+}
+.settings-search-field [data-icon] { display: inline-flex; }
+.settings-search-field svg { width: 16px; height: 16px; }
+.settings-search-field input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--fs-body);
+  outline: none;
+}
+.settings-search-field input::placeholder { color: var(--muted); }
+
+/* -------------------------------------------- presets as a dialog */
+
+.dialog--presets {
+  width: min(560px, 100%);
+  height: min(680px, 100%);
+}
+.dialog-body--presets { padding: 0; gap: 0; }
+
+/* ------------------------------------------------------- responsive */
+
+@media (max-width: 1220px) {
+  .concept-shell { grid-template-columns: minmax(0, 1fr) 320px; }
+  .concept-main { padding: 16px; }
+  .concept-stage { transform-origin: top left; }
+}
+
+@media (max-width: 1120px) {
+  .concept-shell { display: block; }
+  .concept-main { justify-content: flex-start; overflow-x: auto; padding: 16px; }
+  .concept-aside {
+    position: static;
+    height: auto;
+    border-left: 0;
+    border-top: 1px solid var(--studio-line);
+    padding: 28px 24px 36px;
+  }
+}
+
+@media (max-width: 940px) {
+  .concept-main { padding: 10px; }
+  .concept-stage { width: 100%; height: auto; }
+  .concept-stage .window { width: 100%; height: 640px; }
+}
+
+@media (max-width: 640px) {
+  .concept-stage .window { height: 600px; }
+  .concept-title { font-size: 23px; }
+  .concept-aside { padding: 22px 18px 30px; }
+}

@@ -18,22 +18,26 @@ It should feel like a quiet system utility:
 - **Progressive disclosure.** Simple mode shows power, temperature and Start.
   Advanced controls exist but do not compete with the first run.
 - **One place per job.** Miner installation has one dialog; a preset has one
-  editor; navigation is one view switcher in the header bar.
+  editor; the window has one screen, settings live in one dialog and presets in
+  one switcher.
 - **No lies.** A disabled control says why; an excluded card is never shown as
   mining; a failed restore is reported; a fee that cannot change is shown
-  read-only; an unapplied draft is visible.
+  read-only; an unapplied draft is visible; a downloaded update is a verified
+  file, not an installed one.
 
 ## Platform foundations
 
 - GTK 4.22 and libadwaita 1.9 (`gtk4` `v4_22`, `libadwaita` `v1_9` features).
 - GNOME 50 / Ubuntu 26.04 is the tested target; Wayland is the supported
   session. The window must remain usable at ~400 px width.
-- The UI is built from libadwaita preferences widgets (`AdwPreferencesPage`,
+- The UI is built from libadwaita and GTK widgets (`AdwPreferencesPage`,
   `AdwPreferencesGroup`, `AdwActionRow`, `AdwSpinRow`, `AdwSwitchRow`,
   `AdwComboRow`, `AdwBanner`, `AdwToastOverlay`, `AdwAlertDialog`,
-  `AdwViewStack`, `AdwViewSwitcherTitle`, `AdwViewSwitcherBar`, `AdwClamp`,
-  `AdwToolbarView`, `AdwWrapBox`, `AdwDialog`).
-- No custom navigation model, no page-swapping main window, no web view.
+  `AdwClamp`, `AdwToolbarView`, `AdwWrapBox`, `AdwDialog`, `GtkSearchEntry`,
+  `GtkPopover`). The application menu and the preset switcher are real GTK
+  buttons with explicit accessible labels.
+- No tabs, no custom navigation model, no page-swapping main window, no web
+  view.
 
 ## Visual system
 
@@ -59,7 +63,8 @@ overrides it for screenshots and tests.
 | Dashboard content clamp | 900 px (cards widen beyond the reading column) |
 | Dashboard margins | 18 px top, 24 px bottom, 12 px sides |
 | GPU cards | `AdwWrapBox` with fill justify, 10 px gaps, 240 px minimum |
-| Page transition | `AdwViewStack`, 220 ms |
+| Settings dialog | 600 × 716, `AdwPreferencesPage` inside `AdwDialog` |
+| Preset switcher | 300 px wide `GtkPopover` anchored to **Switch preset** |
 | Preferences reading width | libadwaita default (~600 px) |
 
 Do not set a minimum width from a settings row: the per-card table is one
@@ -134,25 +139,41 @@ Every coloured value has a word next to it (“installed”, “not installed”
 
 ## Navigation
 
-1. **The main window never swaps its content for a sub-screen.** Secondary
-   surfaces are modal `AdwDialog`s presented inside the main window, like the
-   Nautilus preferences dialog. There are no “Back” buttons inside pages.
-2. **One navigation surface.** An `AdwViewSwitcherTitle` in the header bar:
-   the three pages are the title widget while the window is wide enough to show
-   their icons and labels. When it is not, the title returns and the
-   `AdwViewSwitcherBar` reveals itself at the bottom, so the switcher is never
-   clipped and never duplicated. The header bar carries navigation and window
-   chrome only (refresh, switcher, menu): the primary Start/Stop action lives on
-   the dashboard, which keeps the one-line switcher usable down to roughly
-   850 px, so the 880×760 default is one line in both locales; a narrower
-   window stacks the labels under the icons and keeps them in the header.
-3. **A page is a place you return to, not a step in a flow.** Drilling down
-   always opens a dialog; closing it leaves the page as it was.
-5. **Destructive or restart-triggering actions ask first** with an
+1. **One page.** The window always shows the dashboard. There are no tabs, no
+   `AdwViewStack` and no secondary pages; settings and presets are modal or
+   transient surfaces over the same screen.
+2. **The header is refresh · title · menu.** `AdwHeaderBar` keeps the window
+   controls itself. The title is the single word `Trommel`; the refresh button
+   is the only start-side action. Below 520 px an `AdwBreakpoint` hides the
+   title, so at the 400 px floor the chrome still fits without clipping or
+   reflowing.
+3. **The application menu is the only navigation.** It holds **Settings**
+   (`Ctrl+,`), **Miner library…**, **Open log**, **About Trommel** and
+   **Quit** (`Ctrl+Q`). It is a custom `GtkPopover` of real buttons rather than
+   a `GMenu` model: the stock popover menu does not expose item labels to
+   AT-SPI on this stack. The custom buttons keep `GtkPopoverMenu`'s metrics: the
+   popover supplies the 8 px content inset, a row is 32 px with 12 px of side
+   padding and a regular weight, and separators get 6 px above and below.
+4. **Settings are a dialog, not a page.** An `AdwDialog` with the
+   `AdwPreferencesPage` groups (Behavior, Reliability, GPU, Actions), a search
+   toggle in its header and a close control. **Save and apply** closes the
+   dialog; closing by X or Esc keeps the draft and the unsaved-changes banner
+   does the rest. Actions inside the dialog show feedback in the dialog's own
+   toast overlay.
+5. **Presets are a switcher, not a page.** The Rig row has **Switch preset**,
+   opening a `GtkPopover`: one row per preset (name, coin · pool · miner
+   version, check for the active one), then **New preset…**, **Edit preset…**
+   and **Miner library…**. Picking a preset runs the normal apply flow; while
+   mining it asks **Apply and restart / Apply and stop**, and Cancel restores
+   the previous active preset. With no preset the row offers **Create preset**.
+6. **A page is a place you return to, not a step in a flow.** Drilling down
+   always opens a dialog; closing it leaves the dashboard as it was.
+7. **Destructive or restart-triggering actions ask first** with an
    `AdwAlertDialog`: apply/restart while mining, delete a preset, overwrite a
    profile.
-6. **Keyboard:** `Ctrl+Q` quits; `Esc` closes dialogs. Dialog headers carry the
-   title and the close control only; the close button is dropped when an explicit
+8. **Keyboard:** `Ctrl+,` opens Settings, `Ctrl+Q` quits, `Esc` closes dialogs
+   and clears/ closes the settings search. Dialog headers carry the title and
+   the close control only; the close button is dropped when an explicit
    Cancel/Close lives in the footer, so a dialog never shows two dismiss
    controls.
 
@@ -160,12 +181,12 @@ Every coloured value has a word next to it (“installed”, “not installed”
 
 | Surface | Kind | Opened from | Purpose |
 | --- | --- | --- | --- |
-| Main window | `AdwApplicationWindow` | app start | Header (view switcher, refresh, menu), three pages, banners |
-| Dashboard | page | view switcher | Hero session, active preset summary, GPU cards, pool and shares, warnings |
-| Presets | page | view switcher | Preset list, miner library entry; rows open the editor |
-| Settings | page | view switcher | Behaviour, Reliability (watchdog), GPU, appearance, actions |
-| Preset editor | `AdwDialog` | preset row / New preset | One preset: coin, algorithm, manual pool, wallet, miner version, fees, options |
-| Miner library | `AdwDialog` | Presets page / preset editor | Catalogue, installed versions with usage, verify/remove, per-preset version switch, benchmark, install entry |
+| Main window | `AdwApplicationWindow` | app start | Header (refresh, title, menu), dashboard, banners; no tabs |
+| Dashboard | the only page | app start | Hero session, active preset summary and switcher, GPU cards, pool and shares, warnings |
+| Preset switcher | `GtkPopover` | Rig row **Switch preset** | Preset list with active check; New/Edit/Miner library actions |
+| Settings | `AdwDialog` | app menu, `Ctrl+,`, **Check for updates…** | Behavior, Reliability (watchdog), GPU, Actions, Updates; search by row |
+| Preset editor | `AdwDialog` | preset switcher / empty Rig row | One preset: coin, algorithm, manual pool, wallet, miner version, fees, options |
+| Miner library | `AdwDialog` | app menu / preset switcher / preset editor | Catalogue, installed versions with usage, verify/remove, per-preset version switch, benchmark, install entry |
 | Miner install | `AdwDialog` | Miner library row, editor | Version pick, HTTPS download, local import |
 | Move presets to a version | `AdwAlertDialog` | Miner library after an install | Per-preset checkboxes; nothing is pre-selected and “keep” is the default |
 | Remove miner version | `AdwAlertDialog` | Miner library version row | Confirmation for an unused version; a blocked alert listing presets when one pins it |
@@ -221,36 +242,41 @@ Every coloured value has a word next to it (“installed”, “not installed”
   minimum per card). Core and memory clocks are labelled separately.
 - Above the cards, an **Active preset** row names the preset, its miner/version,
   card count, whether the GPU settings are stock or tuned, and the rig power and
-  temperature, with **Edit preset**. Per-card roles, power and temperature are
-  in its tooltip. The Rig description says that the switch includes a card in
-  this preset's session and that Apply stores the change. There is no separate
-  Totals group.
-- **Pool and shares** is one group with at most three compact rows: pool
-  name/host, endpoint, fee and API on/off; accepted/rejected/stale shares with
-  acceptance; pending/paid/immature balance in the coin symbol. Without a
-  documented pool API or before the first answer, the balance is `—` with a calm
-  explanation in the tooltip; it is never `0.000`. The group is hidden when no
-  preset exists, so the first-run dashboard has no empty pool table.
-- When stopped, the pool balance, shares and an unknown hashrate are `—`; a
-  numeric `0` appears only when the miner or pool actually reported zero. A dash
-  means “unknown”, not an error and not a zero.
+  temperature, with **Switch preset**. The switcher also holds **New preset…**,
+  **Edit preset…** and **Miner library…**. Per-card roles, power and temperature
+  are in its tooltip. The Rig description says that the switch includes a card
+  in this preset's session and that Apply stores the change. There is no
+  separate Totals group.
+- **Pool and shares** is one group with two compact rows: accepted/rejected/stale
+  shares with their acceptance percentage, then the pool name with its endpoint
+  and fee. There is no pool account API and no balance: Trommel never queries the
+  pool. The group is hidden when no preset exists, so the first-run dashboard has
+  no empty pool table.
+- When stopped, shares and an unknown hashrate are `—`; a numeric `0` appears
+  only when the miner actually reported zero. A dash means “unknown”, not an
+  error and not a zero.
 - Warnings are one row with the joined warning text and a warning badge; the
   same list is in the status document.
 
-### Presets
+### Preset switcher (popover)
 
-- Rows are activatable `AdwActionRow`s in a preferences group; the chevron is a
-  real button and opens the editor.
-- Row subtitle: coin symbol, pool name/host, miner and version. When the exact
-  pinned version is missing, a second subtitle line says so and an **Install…**
-  button opens the miner library focused on that preset. The active preset gets
-  an “Active” badge; inactive rows get a **Use** button. With no presets the page
-  shows an empty-state row and **New preset**. New opens an unsaved draft; Cancel
-  removes it again.
-- **New preset** creates a copy of the active preset and opens the editor.
-- **Use** applies the selection (with the restart/stop dialog while mining).
-- The **Miner library** group below the list opens the modal library. Installed
-  miner versions are global; a preset only references `miner` + `miner_version`.
+- Opened from **Switch preset** in the Active preset row. The same control is
+  the only way to switch presets; there is no Presets page.
+- One row per preset, sorted by name: the name on the first line, `coin · pool ·
+  miner version` on the second, and a check icon for the active preset. A pinned
+  version that is not installed appends `version not installed`.
+- Footer actions: **New preset…**, **Edit preset…**, **Miner library…**.
+  **New preset…** creates a draft and opens the editor; Cancel in the editor
+  removes the draft again. **Edit preset…** opens the active preset.
+- Picking a preset runs the normal apply flow: with a stopped miner it applies
+  immediately; while mining it asks **Apply and restart / Apply and stop**.
+  Cancel in that alert restores the previous active preset and clears the dirty
+  state.
+- With no presets the Rig row shows **Create preset** instead of the switcher.
+  The global **Miner library…** item in the app menu keeps the library reachable
+  before the first preset.
+- Installed miner versions are global; a preset only references `miner` +
+  `miner_version`.
 
 ### Preset editor (modal)
 
@@ -263,10 +289,10 @@ Every coloured value has a word next to it (“installed”, “not installed”
   **Wallet** (wallet, worker), **Miner** (miner, version + **Install…** +
   **Miner library…**, description, fee breakdown, installation state),
   **GPU** (read-only participation/tuning summary; tuning happens on the
-  dashboard), and **Advanced** (miner options, pool API URL, API port, fee
-  override, extra arguments). The coin/algorithm and GPU values are not edited
-  here. The library opens with the preset at the top and its pinned version
-  ready to install.
+  dashboard), and **Advanced** (miner options, miner API port, fee override,
+  extra arguments). The coin/algorithm and GPU values are not edited here. The
+  library opens with the preset at the top and its pinned version ready to
+  install.
 - Algorithm is read-only for a known coin: it is derived from the selected coin
   and shown with a “set automatically” tooltip. A custom coin keeps the field
   editable and requires it.
@@ -280,9 +306,9 @@ Every coloured value has a word next to it (“installed”, “not installed”
 
 ### Miner library (modal, version manager)
 
-- Opened from the Presets page and the preset editor; it replaces the former
-  Miners page. The preset editor shows the preset at the top with its pinned
-  version and an **Install…** action.
+- Opened from the app menu, the preset switcher and the preset editor; it
+  replaces the former Miners page. The preset editor shows the preset at the top
+  with its pinned version and an **Install…** action.
 - **Installed versions** group: one row per miner (catalogue plus stored custom
   builds) with its short description, the presets that reference it and their
   versions, an installed-versions summary (or **not installed**) and a chevron
@@ -342,7 +368,20 @@ to its own footer.
 
 The catalogue is a convenience, not a gate. Never add a second install UI.
 
-### Settings
+### Settings (modal)
+
+- One `AdwDialog` opened from the app menu or `Ctrl+,`; there is no Settings
+  page. Header: title **Settings**, a search toggle and the close control.
+- The search toggle reveals a `GtkSearchEntry`; rows and whole groups are
+  filtered by title/subtitle (all words, case-insensitive). Clearing the query,
+  Esc or closing the dialog restores the rows that were visible before,
+  including the dependent watchdog rows. No matches shows a calm **No settings
+  match** row.
+- **Save and apply** saves the draft, closes the dialog and runs the normal
+  apply flow. Closing with X/Esc discards nothing: the draft stays and the
+  unsaved-changes banner offers **Apply**.
+- Feedback from Actions inside the dialog (copy diagnostics, restore stock)
+  appears in the dialog's own toast overlay, not behind it.
 
 Groups, in order:
 
@@ -364,6 +403,23 @@ Groups, in order:
    limit and the last restore error are explained. **Restore stock** opens a
    confirmation with the snapshot target and, when it differs, the driver
    default; it explains a pre-existing tuned limit and the last restore error.
+5. **Updates** — the installed version, **Check now**, and the result of the
+   last explicit check. The group description states that GitHub Releases is
+   contacted only on request. States:
+   - idle: `Trommel <version>`, "Check for a newer release.";
+   - checking: **Checking…**, disabled button, "Contacting GitHub Releases…";
+   - up to date: "You are running the latest release";
+   - available: `Version <X>` and a **Download .deb** button plus **Release
+     notes**;
+   - unsupported: no package for this architecture, with the release link;
+   - error: the error in the row (tooltip has the full text), retry enabled;
+   - downloaded: an **Install the update** row with the verified path,
+     **Copy command** (`sudo apt install '<path>'`) and **Open folder**. The row
+     never claims the package was installed.
+
+   A developer install (`~/.local/bin`) hides **Download .deb** and points at
+   `git pull && ./install.sh`. The check result is not part of the config draft
+   and does not mark the settings dirty.
 
 Rules:
 
@@ -436,13 +492,13 @@ Rules:
 | --- | --- |
 | Service offline | Pill “offline”, Start disabled, a note explains that `trommeld` is not running; refresh keeps retrying |
 | No GPU | One explanatory row in cards and settings, not an empty box |
-| No preset | Hero becomes the first-run state with **Create preset**; settings and the miner library still work |
+| No preset | Hero becomes the first-run state with **Create preset**; the app menu still reaches Settings and the miner library |
 | No wallet / no miner | Start names the missing piece and offers **Open preset**; the dashboard stays the session view |
 | Miner stopped | Numeric placeholders in the coin unit, configured endpoint still named |
 | Miner running | Live values, uptime, fee breakdown, warnings; Apply requires the alert |
 | GPU excluded | Chip `excluded`, live temperature/power still visible, Rig summary counts it out; Start refuses when the miner cannot select devices |
 | External miner | “mining (started manually)” pill in warning colour; Start explains that the external process must be stopped |
-| Missing miner install | Preset row and library mark the pinned version, Start blocked, miner library offered |
+| Missing miner install | Preset switcher and library mark the pinned version, Start blocked, miner library offered |
 | Lock not honoured | A warning with requested and actual MHz |
 | Load error | Error text in the row/dialog that caused it; no silent fallback |
 
@@ -463,13 +519,20 @@ Rules:
 ## Accessibility and keyboard
 
 - Every interactive row is a real button/switch with an accessible label; the
-  chevrons are buttons, not images.
+  chevrons are buttons, not images. The app menu, preset switcher and settings
+  search all carry explicit `gtk::accessible::Property::Label` values because
+  custom child layouts do not derive a name.
+- There are no page tabs to navigate: keyboard users reach Settings and the
+  miner library through the menu, and presets through **Switch preset**.
 - Do not rely on hover: tooltips repeat what is visible, not replace it.
 - Toggle rows use `AdwSwitchRow`/`AdwActionRow` activation semantics; a switch
   never looks enabled while its value row is stale.
 - Colour contrast follows libadwaita; muted text is only for secondary metadata.
 - The window is usable at 400 px: no horizontal scrolling, no clipped action
-  buttons, dialogs scroll instead of growing beyond the screen.
+  buttons, dialogs and the preset switcher stay inside the screen and scroll
+  instead of growing past it.
+- `Ctrl+,` opens Settings and focuses the dialog; the search entry is reachable
+  with Tab and Esc clears/ closes it.
 - AT-SPI limitations (spin rows may not expose their value) are handled in
   `scripts/ui-smoke.sh` by changing the profile through a switch; see
   [development.md](development.md#manual-and-real-rig-checks).
@@ -482,6 +545,10 @@ two-GPU rig with deterministic XDG directories. Conventions:
 - English dark is the primary set. The dashboard is captured in dark and light
   for both languages, so GitHub can pick the viewer's scheme; the remaining
   surfaces are English dark.
+- The Settings dialog is captured through `TROMMEL_SCREENSHOT_PAGE=settings`.
+  The Updates group is idle in the capture: the screenshot must not trigger a
+  network check. The preset switcher is a transient popover and is not in the
+  screenshot set; the user guide describes it instead.
 - File naming: `<surface>-<lang>-<scheme>.png`.
 - Use the GUI test hooks (`TROMMEL_SCREENSHOT`, `TROMMEL_OPEN_*`,
   …) instead of hand-cropping.

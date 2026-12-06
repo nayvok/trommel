@@ -22,7 +22,8 @@ cp packaging/github/trommel-install.sh "dist/release/"
 (
     cd dist/release
     # The installer is executed by users too, so it belongs in the sums even
-    # though it cannot contain its own digest.
+    # though it cannot contain its own digest. `trommel update` also reads this
+    # file: the versioned `trommel_X.Y.Z_amd64.deb` name is a client contract.
     sha256sum *.deb trommel-install.sh > SHA256SUMS
     ls -l
 )

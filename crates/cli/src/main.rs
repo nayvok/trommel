@@ -8,6 +8,7 @@ use trommel_core::config::Config;
 use trommel_core::dbus::MinerProxy;
 use trommel_core::paths;
 use trommel_core::status::Status;
+use trommel_core::update::Availability;
 use trommel_core::util;
 use trommel_core::versions;
 
@@ -72,6 +73,15 @@ enum Cmd {
     Gpus {
         #[arg(long)]
         json: bool,
+    },
+    /// Проверить обновление Trommel и при желании скачать проверенный .deb
+    Update {
+        /// Вывести JSON
+        #[arg(long)]
+        json: bool,
+        /// Скачать versioned .deb в кэш и проверить SHA-256 (не устанавливает)
+        #[arg(long)]
+        download: bool,
     },
     /// Собрать диагностику для внешнего агента/ChatGPT
     Diagnose {
@@ -259,6 +269,7 @@ async fn main() -> anyhow::Result<()> {
             daemon_pid,
             daemon_start,
         }) => trommel_core::guard::run(daemon_pid, daemon_start),
+        Some(Cmd::Update { json, download }) => run_update_command(json, download),
         Some(Cmd::Diagnose { json }) => {
             let status = match connect().await {
                 Ok(proxy) => proxy
@@ -477,6 +488,104 @@ fn run_emergency_stop(reason: &str) -> anyhow::Result<()> {
     let outcome = trommel_core::emergency::run(reason)?;
     println!("{}", outcome.summary(reason));
     Ok(())
+}
+
+fn run_update_command(json: bool, download: bool) -> anyhow::Result<()> {
+    use trommel_core::update::install_command;
+
+    let availability = trommel_core::update::check()?;
+    let mut downloaded: Option<std::path::PathBuf> = None;
+    if download {
+        match &availability {
+            Availability::Available { release, .. } => {
+                downloaded = Some(trommel_core::update::download(release)?);
+            }
+            Availability::UpToDate { .. } => {}
+            Availability::Unsupported { reason, .. } => {
+                anyhow::bail!("no application package for this host: {reason}");
+            }
+        }
+    }
+
+    if json {
+        let value = update_json(&availability, downloaded.as_deref());
+        println!("{}", serde_json::to_string_pretty(&value)?);
+        return Ok(());
+    }
+
+    match &availability {
+        Availability::UpToDate { current, release } => {
+            if *current > release.version {
+                println!(
+                    "Trommel {current} is newer than the latest release {}.",
+                    release.version
+                );
+            } else {
+                println!("Trommel {current} is the latest release.");
+            }
+            if download {
+                println!("Nothing to download.");
+            }
+        }
+        Availability::Available { current, release } => {
+            println!("Trommel {current} -> {} is available.", release.version);
+            println!("Release: {}", release.release_url);
+            println!("Package: {}", release.deb_url);
+            println!("SHA-256: {}", release.sha256);
+            if let Some(path) = &downloaded {
+                println!("Downloaded and verified: {}", path.display());
+                println!("Install it with: {}", install_command(path));
+            }
+        }
+        Availability::Unsupported {
+            current,
+            release,
+            reason,
+        } => {
+            println!(
+                "Trommel {current}: latest is {}; {reason}.",
+                release.version
+            );
+            println!("Release: {}", release.release_url);
+        }
+    }
+    Ok(())
+}
+
+fn update_json(
+    availability: &Availability,
+    downloaded: Option<&std::path::Path>,
+) -> serde_json::Value {
+    let (status, current, release, reason, assets) = match availability {
+        Availability::UpToDate { current, release } => {
+            ("up_to_date", current, release, None, false)
+        }
+        Availability::Available { current, release } => ("available", current, release, None, true),
+        Availability::Unsupported {
+            current,
+            release,
+            reason,
+        } => (
+            "unsupported",
+            current,
+            release,
+            Some(reason.as_str()),
+            false,
+        ),
+    };
+    let arch = std::env::consts::ARCH;
+    serde_json::json!({
+        "status": status,
+        "current": current.to_string(),
+        "latest": release.version.to_string(),
+        "architecture": if arch == "x86_64" { "amd64" } else { arch },
+        "release_url": release.release_url,
+        "deb_name": assets.then(|| release.deb_name.clone()),
+        "deb_url": assets.then(|| release.deb_url.clone()),
+        "sha256": assets.then(|| release.sha256.clone()),
+        "download_path": downloaded.map(|path| path.display().to_string()),
+        "reason": reason,
+    })
 }
 
 fn open_gui() -> anyhow::Result<()> {
@@ -1024,19 +1133,10 @@ fn print_human(status: &Status) {
         );
     }
 
-    if let Some(pool) = &status.pool {
+    if let Some(pool) = &status.pool_view {
         println!(
-            "Пул:      баланс {} {} · незрелых {} · выплачено {}",
-            pool.balance
-                .map(|v| format!("{v:.3}"))
-                .unwrap_or_else(|| "—".into()),
-            status.coin.symbol,
-            pool.immature
-                .map(|v| format!("{v:.3}"))
-                .unwrap_or_else(|| "—".into()),
-            pool.paid
-                .map(|v| format!("{v:.3}"))
-                .unwrap_or_else(|| "—".into()),
+            "Пул:      {} · {} · комиссия {:.2}%",
+            pool.name, pool.url, pool.fee_pct
         );
     }
 

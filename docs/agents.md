@@ -95,6 +95,8 @@ trommel miner list           # catalogue + installed versions, their presets and
 trommel miner verify         # check every installed binary; exits non-zero on a broken one
 trommel miner verify wildrig 0.51.8 --json
 trommel miner remove wildrig 0.51.7 --yes   # unused versions only; pinned versions are refused
+trommel update --json        # explicit app-release check; no install
+trommel update --download    # verified .deb into the XDG cache; still no install
 trommel oc report --json     # snapshot, current limits and restore targets
 trommel oc restore --mode snapshot|defaults
 ```
@@ -113,9 +115,23 @@ never rewrites a preset. Installing another version is the update path: the new
 version is added, presets keep their pins, and only an explicit config change
 moves one.
 
-The current human-readable output is Russian. Parse JSON; do not scrape the
-human text. `status` and `start/stop/toggle` connect through D-Bus and start
-`trommeld` on demand; `gpus`/`diagnose` work offline.
+`trommel update --json` returns `status` (`available`, `up_to_date` or
+`unsupported`), `current`, `latest`, `architecture`, `release_url`, and for an
+available `amd64` package `deb_name`, `deb_url` and `sha256`. `download_path` is
+`null` unless `--download` ran; when it is set, the file exists in
+`~/.cache/trommel/updates/` and its digest was checked against the release
+manifest. `unsupported` means the host architecture has no published package
+(only `amd64`). The check is explicit: it contacts GitHub Releases only for this
+command, and the daemon never checks. Do not install the package for the user,
+run `apt`/`pkexec`, or restart `trommeld` on their behalf; report the path and
+the `sudo apt install '<path>'` command and let the user decide. The download is
+not a signature; it is HTTPS plus the release digest.
+
+The current human-readable lifecycle output is Russian; `trommel update` prints
+English. Parse JSON; do not scrape the human text. `status` and `start/stop/toggle` connect through D-Bus and start
+`trommeld` on demand; `gpus`/`diagnose` work offline. `trommel update` also
+works offline in the sense that it needs no daemon, but the check itself needs
+GitHub.
 
 ### Status fields an agent usually needs
 
@@ -131,10 +147,8 @@ human text. `status` and `start/stop/toggle` connect through D-Bus and start
 | `participation[]` | One entry per detected card: `uuid`, `index`, `name`, `enabled` (applied profile switch) and `mining` (part of the running session Trommel owns). The dashboard chip is this list |
 | `total` | Aggregate hashrate/temperature; `power_w` sums every detected card, `mining_power_w` only participating cards. `efficiency` + `efficiency_unit` use participating power and the coin's display unit (`J/TH`, `J/MH`, …); `efficiency_j_per_th` is deprecated and null outside TH/s. `gpus_enabled` counts participating cards and `gpus_total` counts detected cards |
 | `miner` | Hashrate windows, accepted/rejected/stale, `source` (`api`/`log`) and `gpus[]`: mapped per-card records with `index`/`uuid` (null when the bus mapping is ambiguous), `device`, `bus_id` and the windows that the miner's API documents |
-| `pool` | Cached pool statistics when mining |
 | `coin` | Applied coin id/symbol/name/algo/wallet prefix/hashrate unit |
-| `pool_view` | Applied pool name/URL/fee and whether a documented account API is available |
-| `pool_error` | Last pool API error, if the configured endpoint did not answer |
+| `pool_view` | Applied pool name, endpoint and fee. Configuration only: no account data, no balance and no API status |
 | `oc` | Snapshot availability, `applied`/`needs_restore`, stale flag, restore-on-stop, last OC error and target summary |
 | `warnings` | User-facing configuration and lock warnings |
 
@@ -236,6 +250,9 @@ that needs a restart, so a running miner is never restarted silently.
 - Set a card's `enabled` to `false` on a miner that cannot select devices, or
   add `--gpu-list`/`--gpu-id`/`--devices` to `extra_args` to work around the
   refusal. Start and the agent must report the unsupported combination instead.
+- Install a downloaded Trommel update, run `apt`/`pkexec`, or restart
+  `trommeld` for the user. The update command is a check and a verified
+  download; the installation stays a user decision.
 
 ## A good agent loop
 

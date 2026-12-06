@@ -13,7 +13,6 @@ use crate::config::Config;
 use crate::minerapi;
 use crate::miners;
 use crate::paths;
-use crate::pool;
 use crate::util;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -22,7 +21,6 @@ pub struct BenchEntry {
     pub name: String,
     pub version: String,
     pub raw_hps: Option<f64>,
-    pub pool_hps: Option<f64>,
     pub miner_fee_pct: f64,
     pub pool_fee_pct: f64,
     pub total_fee_pct: f64,
@@ -199,7 +197,6 @@ pub fn run(cfg: &Config, profiles: &[String], seconds: u64) -> BenchReport {
                 entry.samples = samples.len() as u32;
                 entry.accepted = accepted;
                 entry.effective_hps = Some(raw * (1.0 - entry.total_fee_pct / 100.0));
-                entry.pool_hps = pool::query(cfg).ok().and_then(|p| p.hashrate);
             }
         }
 

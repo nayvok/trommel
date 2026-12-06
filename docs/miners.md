@@ -229,14 +229,9 @@ widen or correct the catalogue set; a custom coin remains available for manual
 metadata.
 
 `pools.toml` is a known-pool hint directory: `id`, `name`, `url`, `fee_pct`,
-`api_kind`, an optional `api_url` template with `{wallet}`, `min_payout`,
 `verified` and localised notes. The GUI has **no pool dropdown**: the preset's
-`pool_url` is authoritative. A matching host can suggest a fee and supply the
-documented account API; any other pool can set `pool_api_url` explicitly.
-
-Only documented JSON APIs are used (`pool.rs`). There is no HTML scraping: a pool
-without an API shows configured data and a clear “balance unavailable” note.
-Adding a parser requires a stable documented API and a test fixture.
+`pool_url` is authoritative. A matching host only supplies its name and
+suggested fee; Trommel never queries the pool for account data.
 
 ## Fees
 

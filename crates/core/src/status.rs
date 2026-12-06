@@ -8,7 +8,6 @@ use crate::config::{Config, GpuProfile};
 use crate::i18n::tr;
 use crate::minerapi::{self, MinerStats};
 use crate::nvidia::{self, GpuStats};
-use crate::pool::{self, PoolStats};
 use crate::state::State;
 use crate::util;
 
@@ -58,7 +57,6 @@ pub struct PoolView {
     pub name: String,
     pub url: String,
     pub fee_pct: f64,
-    pub api_available: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -133,16 +131,12 @@ pub struct Status {
     pub gpu_error: Option<String>,
     pub total: TotalView,
     pub miner: MinerStats,
-    pub pool: Option<PoolStats>,
     /// Applied coin metadata; empty when no preset is active.
     #[serde(default)]
     pub coin: CoinView,
-    /// Applied pool endpoint and whether an account API is available.
+    /// Applied pool endpoint. There is no pool account API and no balance.
     #[serde(default)]
     pub pool_view: Option<PoolView>,
-    /// Last pool API error, when one occurred and the snapshot kept a value.
-    #[serde(default)]
-    pub pool_error: Option<String>,
     pub oc: OcView,
     pub warnings: Vec<String>,
     pub total_fee_pct: f64,
@@ -490,13 +484,6 @@ impl Status {
             MinerStats::default()
         };
 
-        let (pool, pool_error) = if state.running || state.external {
-            let snapshot = pool::query_cached(cfg);
-            (snapshot.stats, snapshot.error)
-        } else {
-            (None, None)
-        };
-
         let profile = cfg.gpu_profile();
         let temp_limit = cfg.behavior.temp_limit_c;
         let gpus_total = gpus.len() as u32;
@@ -603,10 +590,9 @@ impl Status {
             })
             .unwrap_or_default();
         let pool_view = preset.map(|preset| PoolView {
-            name: pool::display_name(preset),
+            name: preset.pool_display_name(),
             url: preset.pool_url.clone(),
             fee_pct: preset.pool_fee_pct,
-            api_available: pool::api_url(preset).is_some(),
         });
 
         let ts = util::now_unix();
@@ -625,12 +611,6 @@ impl Status {
         warnings.extend(lock_warnings(cfg, &gpus, running_ours, state.uptime_s()));
         if let Some(warning) = temp_warning(&gpus, temp_limit) {
             warnings.push(warning);
-        }
-        if let Some(error) = &pool_error {
-            warnings.push(format!(
-                "{} {error}",
-                tr("Pool API error:", "Ошибка API пула:")
-            ));
         }
         if let Some(warning) = watchdog_warning(cfg) {
             warnings.push(warning);
@@ -680,10 +660,8 @@ impl Status {
                 gpus_total,
             },
             miner,
-            pool,
             coin,
             pool_view,
-            pool_error,
             oc,
             warnings,
             total_fee_pct,
@@ -719,10 +697,9 @@ impl Status {
                 })
                 .unwrap_or_default(),
             pool_view: preset.map(|preset| PoolView {
-                name: pool::display_name(preset),
+                name: preset.pool_display_name(),
                 url: preset.pool_url.clone(),
                 fee_pct: preset.pool_fee_pct,
-                api_available: pool::api_url(preset).is_some(),
             }),
             total_fee_pct: cfg.total_fee_pct(),
             expected_hashrate: preset.and_then(|p| p.expected_hashrate).unwrap_or(0.0),
@@ -790,7 +767,7 @@ mod tests {
             "\"participation\"",
             "\"miner\"",
             "\"miner_info\"",
-            "\"pool\"",
+            "\"pool_view\"",
             "\"contract_version\"",
             "\"ts_iso\"",
             "\"total_fee_pct\"",
@@ -799,6 +776,14 @@ mod tests {
         ] {
             assert!(json.contains(key), "missing key {key} in {json}");
         }
+        assert!(
+            !json.contains("\"pool\":"),
+            "pool account data is gone: {json}"
+        );
+        assert!(
+            !json.contains("pool_error"),
+            "pool API error is gone: {json}"
+        );
     }
 
     #[test]
@@ -807,6 +792,14 @@ mod tests {
             serde_json::from_str(include_str!("../../../docs/schema/status.schema.json")).unwrap();
         assert_eq!(schema["properties"]["contract_version"]["const"], 5);
         assert_eq!(CONTRACT_VERSION, 5);
+        assert!(
+            schema["properties"].get("pool").is_none(),
+            "schema still documents pool balance data"
+        );
+        assert!(
+            schema["properties"]["pool_view"].is_object(),
+            "schema missing pool_view"
+        );
         let miner = &schema["$defs"]["minerStats"]["properties"];
         assert!(miner["gpus"].is_object(), "schema missing miner.gpus");
         let total = &schema["$defs"]["totalView"]["properties"];
@@ -821,7 +814,16 @@ mod tests {
         assert!(status.gpu.is_none());
         assert!(status.gpus.is_empty());
         assert!(status.miner.is_empty());
-        assert!(status.pool.is_none());
+        assert!(status.pool_view.is_none());
+    }
+
+    #[test]
+    fn applied_pool_is_metadata_only() {
+        let status = Status::stopped(&config_with_preset());
+        let view = status.pool_view.as_ref().expect("pool view");
+        assert_eq!(view.name, "PearlHash");
+        assert_eq!(view.url, "pool.pearlhash.xyz:9000");
+        assert_eq!(view.fee_pct, 1.0);
     }
 
     #[test]

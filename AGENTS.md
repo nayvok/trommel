@@ -39,6 +39,7 @@ cargo build -p trommel            # CLI-only build must keep working
 cargo build -p trommeld
 ./scripts/e2e.sh
 ./scripts/test-mcp.sh
+./scripts/test-update.sh
 ./scripts/ui-smoke.sh
 ./scripts/first-run-smoke.sh
 ./scripts/screenshots.sh
@@ -74,6 +75,10 @@ root container.
 - Miner binaries are never committed or bundled. Downloads require HTTPS and a
   SHA-256 when the catalogue provides one; archive extraction must reject
   absolute paths and `..`.
+- Application updates are explicit only: the GUI/CLI check GitHub Releases on
+  request and the daemon never does. A downloaded package requires HTTPS, the
+  digest from the release `SHA256SUMS` and the `.deb` archive header; the app
+  never installs or runs it.
 - No personal wallets, seed phrases or private paths in tracked files. Test
   fixtures may use only `prl1test…`.
 - The GUI never runs `nvidia-smi`; only the daemon/helper does.
@@ -92,7 +97,7 @@ root container.
 
 ## Working in blocks
 
-The roadmap is split into blocks (B0–B7). Work on one block per branch
+The roadmap is split into blocks (B0–B8). Work on one block per branch
 (`feat/<block>-<topic>`), keep the scope frozen to that block and do not start
 the next one in the same branch. Each block lands with its code, unit/e2e tests,
 docs and changelog in the same commit series; a release tag follows the

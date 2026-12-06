@@ -332,13 +332,6 @@ pub struct PoolDef {
     #[serde(default)]
     pub fee_pct: f64,
     #[serde(default)]
-    pub api_kind: String,
-    /// Documented account JSON endpoint template with `{wallet}`.
-    #[serde(default)]
-    pub api_url: String,
-    #[serde(default)]
-    pub min_payout: f64,
-    #[serde(default)]
     pub verified: bool,
     #[serde(default)]
     pub note_en: String,
@@ -433,8 +426,8 @@ fn pool_host(url: &str) -> &str {
         .unwrap_or(after_scheme)
 }
 
-/// Known pool by endpoint host. Used for a hint and for the built-in API
-/// adapter; it never replaces the user's address and there is no pool dropdown.
+/// Known pool by endpoint host. Used for a name and fee hint; it never
+/// replaces the user's address and there is no pool dropdown.
 pub fn pool_for_url(url: &str) -> Option<&'static PoolDef> {
     let host = pool_host(url);
     catalog()
